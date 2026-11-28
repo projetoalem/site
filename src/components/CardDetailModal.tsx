@@ -1,0 +1,103 @@
+import React, { useEffect } from 'react';
+import { X } from 'lucide-react';
+import { PageBlockSubItem, SiteSettings } from '../types/cms';
+import { BrandImage } from './BrandArtwork';
+
+interface CardDetailModalProps {
+  item: PageBlockSubItem | null;
+  settings: SiteSettings;
+  onClose: () => void;
+}
+
+export const CardDetailModal: React.FC<CardDetailModalProps> = ({
+  item,
+  settings,
+  onClose,
+}) => {
+  useEffect(() => {
+    if (!item) return;
+    const handleKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', handleKey);
+    return () => window.removeEventListener('keydown', handleKey);
+  }, [item, onClose]);
+
+  if (!item) return null;
+
+  const text = item.fullText || item.description;
+  const paragraphs = text.split(/\n+/).filter(Boolean);
+
+  return (
+    <div
+      className="fixed inset-0 z-50 bg-stone-950/60 backdrop-blur-xs flex items-center justify-center p-4 sm:p-6 overflow-y-auto"
+      onClick={onClose}
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="card-modal-title"
+    >
+      <article
+        className="bg-white border border-stone-200 rounded-2xl max-w-2xl w-full max-h-[90vh] overflow-y-auto shadow-2xl"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <div className="sticky top-0 z-10 bg-white/95 backdrop-blur-xs border-b border-stone-100 px-6 py-4 flex items-center justify-between gap-4">
+          <div className="text-xs text-stone-500 truncate">
+            {item.meta ? (
+              <span className="font-semibold text-stone-800">{item.meta}</span>
+            ) : (
+              <span>{settings.siteName}</span>
+            )}
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            className="p-2 rounded-lg border border-stone-200 text-stone-600 hover:bg-stone-50 hover:text-stone-900 shrink-0"
+            aria-label="Fechar leitura"
+          >
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+
+        <div className="p-6 sm:p-10 space-y-6">
+          <div className="aspect-video w-full rounded-xl overflow-hidden border border-stone-200">
+            <BrandImage
+              src={item.imageUrl}
+              alt={item.title}
+              settings={settings}
+              accent="purple"
+              titleFallback={item.meta || item.title}
+              className="w-full h-full object-cover"
+            />
+          </div>
+
+          <header className="space-y-3 border-b border-stone-200 pb-6">
+            <h2
+              id="card-modal-title"
+              className="text-2xl sm:text-3xl font-bold text-stone-900 leading-tight [text-wrap:balance]"
+            >
+              {item.title}
+            </h2>
+            {item.fullText && item.description && (
+              <p className="text-base text-stone-600 leading-relaxed">{item.description}</p>
+            )}
+          </header>
+
+          <div className="space-y-4 text-stone-700 leading-[1.8] text-[15px] sm:text-base max-w-prose">
+            {paragraphs.map((p, idx) => (
+              <p
+                key={idx}
+                className={
+                  idx === 0
+                    ? 'first-letter:text-4xl first-letter:font-bold first-letter:float-left first-letter:mr-2.5 first-letter:leading-none'
+                    : ''
+                }
+              >
+                {p}
+              </p>
+            ))}
+          </div>
+        </div>
+      </article>
+    </div>
+  );
+};

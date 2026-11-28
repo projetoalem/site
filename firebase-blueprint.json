@@ -1,0 +1,163 @@
+{
+  "entities": {
+    "SiteSettings": {
+      "title": "SiteSettings",
+      "description": "Configuracoes globais e identidade visual reutilizavel (white-label) do projeto.",
+      "type": "object",
+      "properties": {
+        "siteName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "tagline": { "type": "string", "maxLength": 160 },
+        "subtitle": { "type": "string", "maxLength": 160 },
+        "description": { "type": "string", "maxLength": 400 },
+        "logoHeaderUrl": { "type": "string", "maxLength": 500 },
+        "logoFooterUrl": { "type": "string", "maxLength": 500 },
+        "logoVerticalUrl": { "type": "string", "maxLength": 500 },
+        "faviconUrl": { "type": "string", "maxLength": 500 },
+        "primaryColor": { "type": "string", "pattern": "^#[0-9A-Fa-f]{6}$", "maxLength": 7 },
+        "secondaryColor": { "type": "string", "pattern": "^#[0-9A-Fa-f]{6}$", "maxLength": 7 },
+        "accentColor": { "type": "string", "pattern": "^#[0-9A-Fa-f]{6}$", "maxLength": 7 },
+        "tealColor": { "type": "string", "pattern": "^#[0-9A-Fa-f]{6}$", "maxLength": 7 },
+        "creamColor": { "type": "string", "pattern": "^#[0-9A-Fa-f]{6}$", "maxLength": 7 },
+        "contactEmail": { "type": "string", "maxLength": 120 },
+        "contactPhone": { "type": "string", "maxLength": 40 },
+        "locationText": { "type": "string", "maxLength": 160 },
+        "footerText": { "type": "string", "maxLength": 240 },
+        "ctaLabel": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "ctaTarget": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "updatedAt": { "type": "string", "format": "date-time" },
+        "updatedBy": { "type": "string", "minLength": 1, "maxLength": 128 }
+      },
+      "required": [
+        "siteName",
+        "primaryColor",
+        "secondaryColor",
+        "accentColor",
+        "tealColor",
+        "creamColor",
+        "ctaLabel",
+        "ctaTarget",
+        "updatedAt",
+        "updatedBy"
+      ]
+    },
+    "MenuItem": {
+      "title": "MenuItem",
+      "description": "Item de navegacao dinamico para cabecalho ou rodape.",
+      "type": "object",
+      "properties": {
+        "label": { "type": "string", "minLength": 1, "maxLength": 50 },
+        "location": { "type": "string", "enum": ["header", "footer"] },
+        "linkType": { "type": "string", "enum": ["page", "external"] },
+        "target": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "order": { "type": "integer" },
+        "parentId": { "type": "string", "maxLength": 128 },
+        "visible": { "type": "boolean" },
+        "openInNewTab": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" },
+        "authorId": { "type": "string", "minLength": 1, "maxLength": 128 }
+      },
+      "required": [
+        "label",
+        "location",
+        "linkType",
+        "target",
+        "order",
+        "parentId",
+        "visible",
+        "openInNewTab",
+        "createdAt",
+        "updatedAt",
+        "authorId"
+      ]
+    },
+    "CmsPage": {
+      "title": "CmsPage",
+      "description": "Pagina modular composta por blocos de conteudo reutilizaveis.",
+      "type": "object",
+      "properties": {
+        "slug": { "type": "string", "minLength": 1, "maxLength": 80, "pattern": "^[a-z0-9\\-/]+$" },
+        "title": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "seoDescription": { "type": "string", "maxLength": 300 },
+        "status": { "type": "string", "enum": ["published", "draft"] },
+        "showInSitemap": { "type": "boolean" },
+        "blocks": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" },
+        "authorId": { "type": "string", "minLength": 1, "maxLength": 128 }
+      },
+      "required": [
+        "slug",
+        "title",
+        "status",
+        "showInSitemap",
+        "blocks",
+        "createdAt",
+        "updatedAt",
+        "authorId"
+      ]
+    },
+    "ContactMessage": {
+      "title": "ContactMessage",
+      "description": "Mensagem enviada por visitantes pelo formulario de contato publico.",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string", "minLength": 2, "maxLength": 100 },
+        "email": { "type": "string", "minLength": 5, "maxLength": 120 },
+        "subject": { "type": "string", "minLength": 2, "maxLength": 140 },
+        "message": { "type": "string", "minLength": 10, "maxLength": 2000 },
+        "status": { "type": "string", "enum": ["new", "read", "archived"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "name",
+        "email",
+        "subject",
+        "message",
+        "status",
+        "createdAt"
+      ]
+    },
+    "AdminUser": {
+      "title": "AdminUser",
+      "description": "Registro de administradores autorizados a gerir o CMS.",
+      "type": "object",
+      "properties": {
+        "email": { "type": "string", "minLength": 5, "maxLength": 120 },
+        "name": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "role": { "type": "string", "enum": ["admin", "editor"] },
+        "addedBy": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "email",
+        "name",
+        "role",
+        "addedBy",
+        "createdAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/site_settings/{settingId}": {
+      "schema": { "$ref": "#/entities/SiteSettings" },
+      "description": "Configuracoes globais e tema visual do site."
+    },
+    "/menus/{menuItemId}": {
+      "schema": { "$ref": "#/entities/MenuItem" },
+      "description": "Itens de menu dinamicos do cabecalho e rodape."
+    },
+    "/pages/{pageId}": {
+      "schema": { "$ref": "#/entities/CmsPage" },
+      "description": "Paginas modulares do CMS."
+    },
+    "/contact_messages/{messageId}": {
+      "schema": { "$ref": "#/entities/ContactMessage" },
+      "description": "Mensagens de contato enviadas por visitantes (leitura restrita a admins)."
+    },
+    "/admins/{adminUid}": {
+      "schema": { "$ref": "#/entities/AdminUser" },
+      "description": "Lista de administradores autorizados no CMS."
+    }
+  }
+}

@@ -1,0 +1,262 @@
+import React, { useEffect, useState } from 'react';
+import { AlertCircle, CheckCircle2, RotateCcw, Save } from 'lucide-react';
+import { DEFAULT_SITE_SETTINGS } from '../../data/defaultAlemDoRecreio';
+import { saveSiteSettings } from '../../services/cmsService';
+import { SiteSettings } from '../../types/cms';
+import { ImageUploadField } from './ImageUploadField';
+
+interface SiteSettingsPanelProps {
+  settings: SiteSettings;
+  uid: string;
+}
+
+export const SiteSettingsPanel: React.FC<SiteSettingsPanelProps> = ({ settings, uid }) => {
+  const [form, setForm] = useState<SiteSettings>(settings);
+  const [saving, setSaving] = useState(false);
+  const [savedNotice, setSavedNotice] = useState(false);
+  const [saveError, setSaveError] = useState<string | null>(null);
+
+  useEffect(() => {
+    setForm(settings);
+  }, [settings]);
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setSaving(true);
+    setSavedNotice(false);
+    setSaveError(null);
+    try {
+      await saveSiteSettings(form, uid);
+      setSavedNotice(true);
+    } catch (err) {
+      setSaveError(
+        err instanceof Error ? err.message : 'Não foi possível salvar as configurações.'
+      );
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const resetBrandColors = () => {
+    setForm((prev) => ({
+      ...prev,
+      primaryColor: DEFAULT_SITE_SETTINGS.primaryColor,
+      secondaryColor: DEFAULT_SITE_SETTINGS.secondaryColor,
+      accentColor: DEFAULT_SITE_SETTINGS.accentColor,
+      tealColor: DEFAULT_SITE_SETTINGS.tealColor,
+      creamColor: DEFAULT_SITE_SETTINGS.creamColor,
+    }));
+  };
+
+  return (
+    <form onSubmit={handleSubmit} className="space-y-6">
+      <div className="flex flex-wrap items-center justify-between gap-4">
+        <div>
+          <h2 className="text-lg font-semibold text-stone-900">
+            Identidade Visual & Configuração White-Label
+          </h2>
+          <p className="text-xs text-stone-500">
+            Personalize marca, cores, logotipos e contatos. Essa camada permite reaproveitar o CMS em qualquer projeto.
+          </p>
+        </div>
+        <button
+          type="submit"
+          disabled={saving}
+          className="inline-flex items-center gap-2 px-4 py-2 text-xs font-semibold text-white bg-[#4A1D51] hover:opacity-90 rounded-lg disabled:opacity-50"
+        >
+          <Save className="w-4 h-4" />
+          {saving ? 'Salvando...' : 'Salvar Identidade'}
+        </button>
+      </div>
+
+      {savedNotice && (
+        <div className="flex items-center gap-2 p-3 bg-emerald-50 border border-emerald-200 rounded-lg text-xs text-emerald-900">
+          <CheckCircle2 className="w-4 h-4 text-emerald-700 shrink-0" />
+          <span>Configurações de identidade atualizadas no site público.</span>
+        </div>
+      )}
+
+      {saveError && (
+        <div className="flex items-center gap-2 p-3 bg-rose-50 border border-rose-200 rounded-lg text-xs text-rose-900">
+          <AlertCircle className="w-4 h-4 text-rose-700 shrink-0" />
+          <span>{saveError}</span>
+        </div>
+      )}
+
+      <div className="bg-white border border-stone-200 rounded-xl p-6 space-y-4">
+        <h3 className="text-sm font-semibold text-stone-900 border-b border-stone-100 pb-2">
+          1. Identificação do Projeto
+        </h3>
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+          <div>
+            <label className="block text-xs font-semibold text-stone-700 mb-1">Nome do Site</label>
+            <input
+              type="text"
+              required
+              maxLength={80}
+              value={form.siteName}
+              onChange={(e) => setForm({ ...form, siteName: e.target.value })}
+              className="w-full px-3 py-2 text-sm border border-stone-300 rounded-lg"
+            />
+          </div>
+          <div>
+            <label className="block text-xs font-semibold text-stone-700 mb-1">
+              Slogan / Tagline
+            </label>
+            <input
+              type="text"
+              maxLength={160}
+              value={form.tagline}
+              onChange={(e) => setForm({ ...form, tagline: e.target.value })}
+              className="w-full px-3 py-2 text-sm border border-stone-300 rounded-lg"
+            />
+          </div>
+          <div>
+            <label className="block text-xs font-semibold text-stone-700 mb-1">
+              Subtítulo Institucional
+            </label>
+            <input
+              type="text"
+              maxLength={160}
+              value={form.subtitle}
+              onChange={(e) => setForm({ ...form, subtitle: e.target.value })}
+              className="w-full px-3 py-2 text-sm border border-stone-300 rounded-lg"
+            />
+          </div>
+          <div>
+            <label className="block text-xs font-semibold text-stone-700 mb-1">
+              Texto do Rodapé
+            </label>
+            <input
+              type="text"
+              maxLength={240}
+              value={form.footerText}
+              onChange={(e) => setForm({ ...form, footerText: e.target.value })}
+              className="w-full px-3 py-2 text-sm border border-stone-300 rounded-lg"
+            />
+          </div>
+        </div>
+        <div>
+          <label className="block text-xs font-semibold text-stone-700 mb-1">
+            Descrição Institucional
+          </label>
+          <textarea
+            rows={2}
+            maxLength={400}
+            value={form.description}
+            onChange={(e) => setForm({ ...form, description: e.target.value })}
+            className="w-full px-3 py-2 text-sm border border-stone-300 rounded-lg"
+          />
+        </div>
+      </div>
+
+      <div className="bg-white border border-stone-200 rounded-xl p-6 space-y-4">
+        <div className="flex items-center justify-between border-b border-stone-100 pb-2">
+          <h3 className="text-sm font-semibold text-stone-900">2. Paleta de Cores Dinâmica</h3>
+          <button
+            type="button"
+            onClick={resetBrandColors}
+            className="inline-flex items-center gap-1 text-xs font-medium text-stone-600 hover:text-stone-900"
+          >
+            <RotateCcw className="w-3.5 h-3.5" />
+            Restaurar Paleta Além do Recreio
+          </button>
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
+          {[
+            { key: 'primaryColor' as const, label: 'Primária (Roxo)' },
+            { key: 'secondaryColor' as const, label: 'Secundária (Magenta)' },
+            { key: 'accentColor' as const, label: 'Acento (Laranja)' },
+            { key: 'tealColor' as const, label: 'Apoio (Teal)' },
+            { key: 'creamColor' as const, label: 'Superfície (Creme)' },
+          ].map(({ key, label }) => (
+            <div key={key} className="space-y-1.5">
+              <label className="block text-xs font-medium text-stone-700">{label}</label>
+              <div className="flex items-center gap-2">
+                <input
+                  type="color"
+                  value={form[key]}
+                  onChange={(e) => setForm({ ...form, [key]: e.target.value })}
+                  className="w-10 h-9 rounded border border-stone-300 cursor-pointer"
+                />
+                <input
+                  type="text"
+                  maxLength={7}
+                  value={form[key]}
+                  onChange={(e) => setForm({ ...form, [key]: e.target.value })}
+                  className="w-full px-2.5 py-1.5 text-xs font-mono-tabular border border-stone-300 rounded-lg"
+                />
+              </div>
+            </div>
+          ))}
+        </div>
+      </div>
+
+      <div className="bg-white border border-stone-200 rounded-xl p-6 space-y-4">
+        <h3 className="text-sm font-semibold text-stone-900 border-b border-stone-100 pb-2">
+          3. Logotipos, Favicon & Contatos
+        </h3>
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
+          <ImageUploadField
+            label="Logo Cabeçalho (Horizontal)"
+            value={form.logoHeaderUrl}
+            onChange={(url) => setForm({ ...form, logoHeaderUrl: url })}
+          />
+          <ImageUploadField
+            label="Logo Secundário / Selo"
+            value={form.logoFooterUrl}
+            onChange={(url) => setForm({ ...form, logoFooterUrl: url })}
+          />
+          <ImageUploadField
+            label="Logo Vertical (Rodapé / Texto)"
+            value={form.logoVerticalUrl}
+            onChange={(url) => setForm({ ...form, logoVerticalUrl: url })}
+          />
+          <ImageUploadField
+            label="Favicon (Ícone da Aba)"
+            value={form.faviconUrl || ''}
+            onChange={(url) => setForm({ ...form, faviconUrl: url })}
+            placeholder="/assets/... ou envie um PNG"
+          />
+        </div>
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-4 pt-2">
+          <div>
+            <label className="block text-xs font-semibold text-stone-700 mb-1">
+              E-mail de Contato
+            </label>
+            <input
+              type="email"
+              maxLength={120}
+              value={form.contactEmail}
+              onChange={(e) => setForm({ ...form, contactEmail: e.target.value })}
+              className="w-full px-3 py-2 text-sm border border-stone-300 rounded-lg"
+            />
+          </div>
+          <div>
+            <label className="block text-xs font-semibold text-stone-700 mb-1">Telefone</label>
+            <input
+              type="text"
+              maxLength={40}
+              value={form.contactPhone}
+              onChange={(e) => setForm({ ...form, contactPhone: e.target.value })}
+              className="w-full px-3 py-2 text-sm border border-stone-300 rounded-lg"
+            />
+          </div>
+          <div>
+            <label className="block text-xs font-semibold text-stone-700 mb-1">
+              Local / Território
+            </label>
+            <input
+              type="text"
+              maxLength={160}
+              value={form.locationText}
+              onChange={(e) => setForm({ ...form, locationText: e.target.value })}
+              className="w-full px-3 py-2 text-sm border border-stone-300 rounded-lg"
+            />
+          </div>
+        </div>
+      </div>
+    </form>
+  );
+};

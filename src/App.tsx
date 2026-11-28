@@ -1,0 +1,222 @@
+/**
+ * @license
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
+import { useEffect, useMemo, useState } from 'react';
+import { CardDetailModal } from './components/CardDetailModal';
+import { ErrorBoundary } from './components/ErrorBoundary';
+import { PageBlockRenderer } from './components/PageBlockRenderer';
+import { PublicFooter } from './components/PublicFooter';
+import { PublicHeader } from './components/PublicHeader';
+import { AdminDashboard } from './components/admin/AdminDashboard';
+import {
+  DEFAULT_MENUS,
+  DEFAULT_PAGES,
+  DEFAULT_SITE_SETTINGS,
+} from './data/defaultAlemDoRecreio';
+import { BOOTSTRAP_ADMIN_EMAIL } from './firebase';
+import { CmsAuthUser, subscribeAuthState } from './services/authService';
+import {
+  checkIsRegisteredAdmin,
+  subscribePublicMenus,
+  subscribePublicPages,
+  subscribePublicSettings,
+} from './services/cmsService';
+import { CmsPage, MenuItem, PageBlockSubItem, SiteSettings } from './types/cms';
+
+function getInitialRoute(): { mode: 'public' | 'admin'; slug: string } {
+  const path = window.location.pathname.replace(/^\/+|\/+$/g, '');
+  if (path === 'admin') {
+    return { mode: 'admin', slug: 'home' };
+  }
+  return { mode: 'public', slug: path || 'home' };
+}
+
+function AppContent() {
+  const initialRoute = useMemo(() => getInitialRoute(), []);
+  const [viewMode, setViewMode] = useState<'public' | 'admin'>(initialRoute.mode);
+  const [activeSlug, setActiveSlug] = useState<string>(initialRoute.slug);
+
+  const [user, setUser] = useState<CmsAuthUser | null>(null);
+  const [authReady, setAuthReady] = useState(false);
+  const [isAuthorizedAdmin, setIsAuthorizedAdmin] = useState(false);
+
+  const [settings, setSettings] = useState<SiteSettings>(DEFAULT_SITE_SETTINGS);
+  const [hasDbSettings, setHasDbSettings] = useState(false);
+
+  const [dbMenus, setDbMenus] = useState<MenuItem[]>([]);
+  const [hasDbMenus, setHasDbMenus] = useState(false);
+
+  const [dbPages, setDbPages] = useState<CmsPage[]>([]);
+  const [hasDbPages, setHasDbPages] = useState(false);
+
+  const [selectedCard, setSelectedCard] = useState<PageBlockSubItem | null>(null);
+
+  useEffect(() => {
+    const onPopState = () => {
+      const next = getInitialRoute();
+      setViewMode(next.mode);
+      setActiveSlug(next.slug);
+    };
+    window.addEventListener('popstate', onPopState);
+    return () => window.removeEventListener('popstate', onPopState);
+  }, []);
+
+  useEffect(() => {
+    const unsubscribe = subscribeAuthState(async (currentUser) => {
+      setUser(currentUser);
+      if (currentUser && currentUser.emailVerified) {
+        if ((currentUser.email || '').toLowerCase() === BOOTSTRAP_ADMIN_EMAIL.toLowerCase()) {
+          setIsAuthorizedAdmin(true);
+        } else {
+          try {
+            const registered = await checkIsRegisteredAdmin(currentUser.uid, currentUser.email);
+            setIsAuthorizedAdmin(registered);
+          } catch {
+            setIsAuthorizedAdmin(false);
+          }
+        }
+      } else {
+        setIsAuthorizedAdmin(false);
+      }
+      setAuthReady(true);
+    });
+    return () => unsubscribe();
+  }, []);
+
+  useEffect(() => {
+    const unsubSettings = subscribePublicSettings((data, exists) => {
+      setSettings(data);
+      setHasDbSettings(exists);
+    });
+    const unsubMenus = subscribePublicMenus((items, hasDb) => {
+      setDbMenus(items);
+      setHasDbMenus(hasDb);
+    });
+    const unsubPages = subscribePublicPages((items, hasDb) => {
+      setDbPages(items);
+      setHasDbPages(hasDb);
+    });
+
+    return () => {
+      unsubSettings();
+      unsubMenus();
+      unsubPages();
+    };
+  }, []);
+
+  useEffect(() => {
+    const root = document.documentElement;
+    root.style.setProperty('--brand-primary', settings.primaryColor);
+    root.style.setProperty('--brand-secondary', settings.secondaryColor);
+    root.style.setProperty('--brand-accent', settings.accentColor);
+    root.style.setProperty('--brand-teal', settings.tealColor);
+    root.style.setProperty('--brand-cream', settings.creamColor);
+    document.title = `${settings.siteName} — ${settings.tagline || settings.subtitle}`;
+
+    const iconHref = settings.faviconUrl?.trim();
+    if (iconHref && (iconHref.startsWith('/') || iconHref.startsWith('https://') || iconHref.startsWith('http://'))) {
+      let link = document.querySelector<HTMLLinkElement>("link[rel~='icon']");
+      if (!link) {
+        link = document.createElement('link');
+        link.rel = 'icon';
+        document.head.appendChild(link);
+      }
+      link.href = iconHref;
+    }
+  }, [settings]);
+
+  const activeMenus = hasDbMenus ? dbMenus : DEFAULT_MENUS;
+  const activePages = hasDbPages ? dbPages : DEFAULT_PAGES;
+
+  const navigateToPage = (slug: string) => {
+    const clean = slug.replace(/^\/+|\/+$/g, '') || 'home';
+    setViewMode('public');
+    setActiveSlug(clean);
+    const nextUrl = clean === 'home' ? '/' : `/${clean}`;
+    window.history.pushState({}, '', nextUrl);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const openAdmin = () => {
+    setViewMode('admin');
+    window.history.pushState({}, '', '/admin');
+    window.scrollTo({ top: 0 });
+  };
+
+  if (viewMode === 'admin') {
+    return (
+      <AdminDashboard
+        user={user}
+        authReady={authReady}
+        isAuthorizedAdmin={isAuthorizedAdmin}
+        settings={settings}
+        hasDbSettings={hasDbSettings}
+        onBackToSite={() => navigateToPage(activeSlug)}
+        onPreviewSlug={(slug) => navigateToPage(slug)}
+      />
+    );
+  }
+
+  const currentPage =
+    activePages.find((p) => p.slug === activeSlug) ||
+    activePages.find((p) => p.slug === 'home') ||
+    activePages[0];
+
+  return (
+    <div className="min-h-screen flex flex-col bg-[#FAF8F5] text-[#1C1917]">
+      <PublicHeader
+        settings={settings}
+        menus={activeMenus}
+        activeSlug={currentPage?.slug || 'home'}
+        onNavigatePage={navigateToPage}
+        onOpenAdmin={openAdmin}
+      />
+
+      <main className="flex-1">
+        {currentPage ? (
+          <PageBlockRenderer
+            page={currentPage}
+            settings={settings}
+            onNavigatePage={navigateToPage}
+            onSelectCard={setSelectedCard}
+          />
+        ) : (
+          <div className="max-w-3xl mx-auto px-6 py-24 text-center space-y-4">
+            <h1 className="text-2xl font-bold text-stone-900">Página não encontrada</h1>
+            <button
+              type="button"
+              onClick={() => navigateToPage('home')}
+              className="px-5 py-2.5 text-sm font-semibold text-white rounded-lg"
+              style={{ backgroundColor: settings.primaryColor }}
+            >
+              Voltar ao Início
+            </button>
+          </div>
+        )}
+      </main>
+
+      <PublicFooter
+        settings={settings}
+        menus={activeMenus}
+        onNavigatePage={navigateToPage}
+        onOpenAdmin={openAdmin}
+      />
+
+      <CardDetailModal
+        item={selectedCard}
+        settings={settings}
+        onClose={() => setSelectedCard(null)}
+      />
+    </div>
+  );
+}
+
+export default function App() {
+  return (
+    <ErrorBoundary>
+      <AppContent />
+    </ErrorBoundary>
+  );
+}

@@ -1,0 +1,8 @@
+{
+  "name": "Além do Recreio — Portal & CMS Modular",
+  "description": "Portal cultural e sistema de gestão de conteúdo modular (CMS) para o projeto Além do Recreio: Arte, Vivências, Diálogo, Cultura, Educação e Diversidade.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}

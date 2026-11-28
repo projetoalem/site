@@ -1,0 +1,1130 @@
+import React, { useMemo, useState } from 'react';
+import {
+  AlertCircle,
+  ArrowRight,
+  CheckCircle2,
+  Expand,
+  Mail,
+  MapPin,
+  Phone,
+  Send,
+  Video,
+} from 'lucide-react';
+import { submitContactMessage } from '../services/cmsService';
+import {
+  BlockBackgroundKey,
+  BrandAccentKey,
+  CmsPage,
+  PageBlock,
+  PageBlockSubItem,
+  resolveBlockBackgroundKey,
+  SiteSettings,
+} from '../types/cms';
+import { parseVideoEmbedUrl, sanitizeCustomHtml } from '../utils/mediaAndSanitize';
+import { BrandImage } from './BrandArtwork';
+import { GalleryLightbox } from './GalleryLightbox';
+
+interface PageBlockRendererProps {
+  page: CmsPage;
+  settings: SiteSettings;
+  onNavigatePage: (slug: string) => void;
+  onSelectCard: (item: PageBlockSubItem) => void;
+}
+
+interface BlockTheme {
+  bgKey: BlockBackgroundKey;
+  accentKey: BrandAccentKey;
+  bgHex: string;
+  isDarkBg: boolean;
+  headingClass: string;
+  bodyClass: string;
+  proseClass: string;
+  mutedClass: string;
+  borderClass: string;
+  barColor: string;
+  kickerColor: string;
+  cardAccentColor: string;
+  buttonBg: string;
+  buttonText: string;
+  buttonBorderClass: string;
+}
+
+function parseHexRgb(hex: string): [number, number, number] | null {
+  const clean = hex.trim().replace('#', '');
+  if (!/^[0-9a-fA-F]{6}$/.test(clean)) return null;
+  return [
+    parseInt(clean.slice(0, 2), 16),
+    parseInt(clean.slice(2, 4), 16),
+    parseInt(clean.slice(4, 6), 16),
+  ];
+}
+
+function getRelativeLuminance(hex: string): number {
+  const rgb = parseHexRgb(hex);
+  if (!rgb) return 0.2;
+  const channels = rgb.map((v) => {
+    const s = v / 255;
+    return s <= 0.03928 ? s / 12.92 : Math.pow((s + 0.055) / 1.055, 2.4);
+  });
+  return 0.2126 * channels[0] + 0.7152 * channels[1] + 0.0722 * channels[2];
+}
+
+function darkenHex(hex: string, factor = 0.56): string {
+  const rgb = parseHexRgb(hex);
+  if (!rgb) return hex;
+  const toHex = (n: number) =>
+    Math.max(0, Math.min(255, Math.round(n * factor)))
+      .toString(16)
+      .padStart(2, '0');
+  return `#${toHex(rgb[0])}${toHex(rgb[1])}${toHex(rgb[2])}`;
+}
+
+function getContrastText(bgHex: string): string {
+  return getRelativeLuminance(bgHex) > 0.38 ? '#1C1917' : '#FFFFFF';
+}
+
+function getBlockTheme(block: PageBlock, settings: SiteSettings): BlockTheme {
+  const bgKey = resolveBlockBackgroundKey(block);
+  const accentKey: BrandAccentKey = block.accent || 'purple';
+
+  const bgMap: Record<BlockBackgroundKey, string> = {
+    white: '#FFFFFF',
+    neutral: '#FAF8F5',
+    cream: settings.creamColor,
+    purple: settings.primaryColor,
+    magenta: settings.secondaryColor,
+    orange: settings.accentColor,
+    teal: settings.tealColor,
+  };
+
+  const accentMap: Record<BrandAccentKey, string> = {
+    purple: settings.primaryColor,
+    magenta: settings.secondaryColor,
+    orange: settings.accentColor,
+    teal: settings.tealColor,
+    cream: settings.creamColor,
+  };
+
+  const bgHex = bgMap[bgKey] || '#FFFFFF';
+  const isDarkBg = getRelativeLuminance(bgHex) <= 0.38;
+  const accentRaw = accentMap[accentKey] || settings.primaryColor;
+  const sameColor = (bgKey as string) === (accentKey as string);
+
+  const barColor = sameColor
+    ? isDarkBg
+      ? settings.creamColor
+      : settings.primaryColor
+    : accentKey === 'cream' && !isDarkBg
+      ? settings.accentColor
+      : accentRaw;
+
+  let kickerColor: string;
+  if (isDarkBg) {
+    kickerColor = getRelativeLuminance(accentRaw) > 0.38 ? accentRaw : settings.creamColor;
+  } else if (accentKey === 'cream') {
+    kickerColor = settings.primaryColor;
+  } else if (bgKey === 'orange' && accentKey === 'orange') {
+    kickerColor = '#1C1917';
+  } else {
+    kickerColor = getRelativeLuminance(accentRaw) > 0.34 ? darkenHex(accentRaw, 0.56) : accentRaw;
+  }
+
+  const cardAccentColor =
+    accentKey === 'cream'
+      ? settings.primaryColor
+      : getRelativeLuminance(accentRaw) > 0.34
+        ? darkenHex(accentRaw, 0.56)
+        : accentRaw;
+
+  const buttonBg = accentRaw;
+  const buttonText = getContrastText(buttonBg);
+  const buttonBorderClass = sameColor
+    ? isDarkBg
+      ? 'border border-white/45'
+      : 'border border-stone-900/25'
+    : accentKey === 'cream' && !isDarkBg
+      ? 'border border-stone-300'
+      : '';
+
+  return {
+    bgKey,
+    accentKey,
+    bgHex,
+    isDarkBg,
+    headingClass: isDarkBg ? 'text-white' : 'text-stone-900',
+    bodyClass: isDarkBg ? 'text-white/90' : 'text-stone-600',
+    proseClass: isDarkBg ? 'text-white/90' : 'text-stone-700',
+    mutedClass: isDarkBg ? 'text-white/75' : 'text-stone-500',
+    borderClass: isDarkBg ? 'border-white/20' : 'border-stone-200',
+    barColor,
+    kickerColor,
+    cardAccentColor,
+    buttonBg,
+    buttonText,
+    buttonBorderClass,
+  };
+}
+
+export const PageBlockRenderer: React.FC<PageBlockRendererProps> = ({
+  page,
+  settings,
+  onNavigatePage,
+  onSelectCard,
+}) => {
+  const resolveAction = (target: string) => {
+    if (!target) return;
+    if (target.startsWith('http://') || target.startsWith('https://')) {
+      window.open(target, '_blank', 'noopener,noreferrer');
+    } else {
+      onNavigatePage(target.replace(/^\//, '') || 'home');
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+  };
+
+  if (!page.blocks || page.blocks.length === 0) {
+    return (
+      <section className="max-w-4xl mx-auto px-6 py-20 text-center space-y-4">
+        <h1 className="text-3xl font-bold text-stone-900">{page.title}</h1>
+        <p className="text-stone-600">
+          Esta página ainda não possui blocos de conteúdo configurados no CMS.
+        </p>
+      </section>
+    );
+  }
+
+  return (
+    <div className="space-y-0">
+      {page.blocks.map((block) => (
+        <SingleBlock
+          key={block.id}
+          block={block}
+          settings={settings}
+          onAction={resolveAction}
+          onSelectCard={onSelectCard}
+        />
+      ))}
+    </div>
+  );
+};
+
+interface SingleBlockProps {
+  block: PageBlock;
+  settings: SiteSettings;
+  onAction: (target: string) => void;
+  onSelectCard: (item: PageBlockSubItem) => void;
+}
+
+const SingleBlock: React.FC<SingleBlockProps> = ({
+  block,
+  settings,
+  onAction,
+  onSelectCard,
+}) => {
+  const [selectedMetaFilter, setSelectedMetaFilter] = useState<string>('all');
+  const [lightboxIndex, setLightboxIndex] = useState<number | null>(null);
+
+  const theme = useMemo(() => getBlockTheme(block, settings), [block, settings]);
+
+  const cardFilterGroups = useMemo(() => {
+    if (block.type !== 'cards_grid') return [];
+    const labels = new Set<string>();
+    for (const item of block.items || []) {
+      const prefix = (item.meta || '').split('·')[0]?.trim();
+      if (prefix) labels.add(prefix);
+    }
+    return Array.from(labels);
+  }, [block.type, block.items]);
+
+  const sanitizedHtml = useMemo(() => {
+    if (block.type !== 'html_embed') return '';
+    return sanitizeCustomHtml(block.body || '');
+  }, [block.type, block.body]);
+
+  if (block.type === 'hero') {
+    const heroImage = (block.imageUrl || '').trim();
+    return (
+      <section className="border-b border-stone-200" style={{ backgroundColor: theme.bgHex }}>
+        <div
+          className={`max-w-7xl mx-auto px-6 py-12 sm:py-16 lg:py-20 ${
+            heroImage
+              ? 'grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-12 items-center'
+              : ''
+          }`}
+        >
+          <div
+            className={`${
+              heroImage ? 'lg:col-span-7' : 'max-w-3xl'
+            } flex flex-col justify-center space-y-6`}
+          >
+            <div
+              className="h-1 w-12 rounded-full"
+              style={{ backgroundColor: theme.barColor }}
+              aria-hidden="true"
+            />
+            {block.subheading && (
+              <p
+                className="text-xs font-semibold uppercase tracking-[0.2em]"
+                style={{ color: theme.kickerColor }}
+              >
+                {block.subheading}
+              </p>
+            )}
+            <h1
+              className={`text-3xl sm:text-4xl lg:text-5xl font-bold leading-[1.15] [text-wrap:balance] ${theme.headingClass}`}
+            >
+              {block.heading}
+            </h1>
+            {block.body && (
+              <p className={`text-base sm:text-lg leading-relaxed max-w-2xl ${theme.bodyClass}`}>
+                {block.body}
+              </p>
+            )}
+            {block.ctaLabel && (
+              <div className="pt-2 flex flex-wrap items-center gap-4">
+                <button
+                  type="button"
+                  onClick={() => onAction(block.ctaUrl)}
+                  className={`inline-flex items-center gap-2.5 px-6 py-3 text-sm font-semibold rounded-xl transition-opacity hover:opacity-90 whitespace-nowrap shrink-0 ${theme.buttonBorderClass}`}
+                  style={{ backgroundColor: theme.buttonBg, color: theme.buttonText }}
+                >
+                  <span>{block.ctaLabel}</span>
+                  <ArrowRight className="w-4 h-4" />
+                </button>
+              </div>
+            )}
+          </div>
+          {heroImage && (
+            <HeroImageDisplay src={heroImage} alt={block.heading || settings.siteName} />
+          )}
+        </div>
+      </section>
+    );
+  }
+
+  if (block.type === 'pillars') {
+    const items = block.items || [];
+    return (
+      <section className="border-b border-stone-200" style={{ backgroundColor: theme.bgHex }}>
+        <div className="max-w-7xl mx-auto px-6 py-16 sm:py-20 space-y-10">
+          <div className="max-w-2xl space-y-3">
+            <div
+              className="h-1 w-12 rounded-full"
+              style={{ backgroundColor: theme.barColor }}
+              aria-hidden="true"
+            />
+            {block.subheading && (
+              <p
+                className="text-xs font-semibold uppercase tracking-[0.2em]"
+                style={{ color: theme.kickerColor }}
+              >
+                {block.subheading}
+              </p>
+            )}
+            <h2
+              className={`text-2xl sm:text-3xl font-bold [text-wrap:balance] ${theme.headingClass}`}
+            >
+              {block.heading}
+            </h2>
+            {block.body && <p className={`leading-relaxed ${theme.bodyClass}`}>{block.body}</p>}
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
+            {items.map((item, idx) => {
+              const palette = [
+                settings.primaryColor,
+                settings.secondaryColor,
+                settings.accentColor,
+                settings.tealColor,
+              ];
+              const topColor =
+                theme.accentKey === 'cream' ? palette[idx % palette.length] : theme.cardAccentColor;
+              return (
+                <div
+                  key={idx}
+                  className="bg-white border border-stone-200 rounded-xl p-6 flex flex-col justify-between space-y-4"
+                >
+                  <div className="space-y-3">
+                    <div
+                      className="h-1 w-10 rounded-full"
+                      style={{ backgroundColor: topColor }}
+                    />
+                    {item.meta && (
+                      <p className="text-xs font-medium text-stone-500">{item.meta}</p>
+                    )}
+                    <h3 className="text-lg font-semibold text-stone-900">{item.title}</h3>
+                    <p className="text-sm text-stone-600 leading-relaxed">{item.description}</p>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+
+          {block.ctaLabel && (
+            <div>
+              <button
+                type="button"
+                onClick={() => onAction(block.ctaUrl)}
+                className="inline-flex items-center gap-2 text-sm font-semibold hover:underline underline-offset-4"
+                style={{ color: theme.kickerColor }}
+              >
+                <span>{block.ctaLabel}</span>
+                <ArrowRight className="w-4 h-4" />
+              </button>
+            </div>
+          )}
+        </div>
+      </section>
+    );
+  }
+
+  if (block.type === 'cards_grid') {
+    const allItems = block.items || [];
+    const filtered =
+      selectedMetaFilter === 'all'
+        ? allItems
+        : allItems.filter(
+            (it) => (it.meta || '').split('·')[0]?.trim() === selectedMetaFilter
+          );
+
+    const colClass =
+      block.columns === 2
+        ? 'sm:grid-cols-2'
+        : block.columns === 4
+          ? 'sm:grid-cols-2 lg:grid-cols-4'
+          : 'sm:grid-cols-2 lg:grid-cols-3';
+
+    return (
+      <section className="border-b border-stone-200" style={{ backgroundColor: theme.bgHex }}>
+        <div className="max-w-7xl mx-auto px-6 py-16 sm:py-20 space-y-10">
+          <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-6">
+            <div className="max-w-2xl space-y-3">
+              <div
+                className="h-1 w-12 rounded-full"
+                style={{ backgroundColor: theme.barColor }}
+                aria-hidden="true"
+              />
+              {block.subheading && (
+                <p
+                  className="text-xs font-semibold uppercase tracking-[0.2em]"
+                  style={{ color: theme.kickerColor }}
+                >
+                  {block.subheading}
+                </p>
+              )}
+              <h2
+                className={`text-2xl sm:text-3xl font-bold [text-wrap:balance] ${theme.headingClass}`}
+              >
+                {block.heading}
+              </h2>
+              {block.body && <p className={`leading-relaxed ${theme.bodyClass}`}>{block.body}</p>}
+            </div>
+
+            {cardFilterGroups.length > 1 && (
+              <div
+                className="flex flex-wrap items-center gap-1 p-1 bg-stone-200/80 rounded-xl self-start"
+                role="tablist"
+                aria-label="Filtrar destaques"
+              >
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={selectedMetaFilter === 'all'}
+                  onClick={() => setSelectedMetaFilter('all')}
+                  className={`px-3 py-1.5 text-xs font-medium rounded-lg transition-colors whitespace-nowrap shrink-0 ${
+                    selectedMetaFilter === 'all'
+                      ? 'bg-white text-stone-900 shadow-xs'
+                      : 'text-stone-700 hover:text-stone-900'
+                  }`}
+                  style={
+                    selectedMetaFilter === 'all' ? { color: theme.cardAccentColor } : undefined
+                  }
+                >
+                  Todas
+                </button>
+                {cardFilterGroups.map((group) => {
+                  const active = selectedMetaFilter === group;
+                  return (
+                    <button
+                      key={group}
+                      type="button"
+                      role="tab"
+                      aria-selected={active}
+                      onClick={() => setSelectedMetaFilter(group)}
+                      className={`px-3 py-1.5 text-xs font-medium rounded-lg transition-colors whitespace-nowrap shrink-0 ${
+                        active
+                          ? 'bg-white text-stone-900 shadow-xs'
+                          : 'text-stone-700 hover:text-stone-900'
+                      }`}
+                      style={active ? { color: theme.cardAccentColor } : undefined}
+                    >
+                      {group}
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+
+          {filtered.length === 0 ? (
+            <div className="bg-white border border-stone-200 rounded-xl p-10 text-center text-stone-500 text-sm">
+              Nenhum cartão configurado nesta seção ainda.
+            </div>
+          ) : (
+            <div className={`grid grid-cols-1 ${colClass} gap-6`}>
+              {filtered.map((item, idx) => {
+                const useContain =
+                  block.imageFit === 'contain' ||
+                  (!block.imageFit && /\/assets\/aistudio\/logo_/i.test(item.imageUrl || ''));
+                return (
+                  <article
+                    key={idx}
+                    onClick={() => {
+                      if (item.linkUrl && !item.fullText) {
+                        onAction(item.linkUrl);
+                      } else {
+                        onSelectCard(item);
+                      }
+                    }}
+                    className="group bg-white border border-stone-200 rounded-xl overflow-hidden cursor-pointer hover:border-stone-300 transition-colors flex flex-col"
+                  >
+                    <div className="relative aspect-[4/3] max-h-[280px] w-full overflow-hidden border-b border-stone-100 bg-white">
+                      <BrandImage
+                        src={item.imageUrl}
+                        alt={item.title}
+                        settings={settings}
+                        accent={theme.accentKey}
+                        titleFallback={item.meta || item.title}
+                        className={`absolute inset-0 w-full h-full ${
+                          useContain ? 'object-contain p-4' : 'object-cover'
+                        } group-hover:scale-[1.02] transition-transform duration-300`}
+                      />
+                    </div>
+                    <div className="p-6 flex-1 flex flex-col justify-between space-y-4">
+                      <div className="space-y-2.5">
+                        {item.meta && (
+                          <p className="text-xs font-medium text-stone-500">{item.meta}</p>
+                        )}
+                        <h3 className="text-lg font-semibold text-stone-900 leading-snug group-hover:underline underline-offset-4">
+                          {item.title}
+                        </h3>
+                        <p className="text-sm text-stone-600 leading-relaxed line-clamp-3">
+                          {item.description}
+                        </p>
+                      </div>
+                      <div className="pt-2 border-t border-stone-100 flex items-center justify-end text-xs">
+                        <span
+                          className="font-semibold inline-flex items-center gap-1"
+                          style={{ color: theme.cardAccentColor }}
+                        >
+                          Ler mais <ArrowRight className="w-3.5 h-3.5" />
+                        </span>
+                      </div>
+                    </div>
+                  </article>
+                );
+              })}
+            </div>
+          )}
+
+          {block.ctaLabel && (
+            <div>
+              <button
+                type="button"
+                onClick={() => onAction(block.ctaUrl)}
+                className="inline-flex items-center gap-2 text-sm font-semibold hover:underline underline-offset-4"
+                style={{ color: theme.kickerColor }}
+              >
+                <span>{block.ctaLabel}</span>
+                <ArrowRight className="w-4 h-4" />
+              </button>
+            </div>
+          )}
+        </div>
+      </section>
+    );
+  }
+
+  if (block.type === 'rich_text') {
+    const paragraphs = (block.body || '').split(/\n+/).filter(Boolean);
+    return (
+      <section className="border-b border-stone-200" style={{ backgroundColor: theme.bgHex }}>
+        <div className="max-w-7xl mx-auto px-6 py-16 sm:py-20 grid grid-cols-1 lg:grid-cols-12 gap-12 items-start">
+          <div className="lg:col-span-8 space-y-6">
+            <div
+              className="h-1 w-12 rounded-full"
+              style={{ backgroundColor: theme.barColor }}
+              aria-hidden="true"
+            />
+            {block.subheading && (
+              <p
+                className="text-xs font-semibold uppercase tracking-[0.2em]"
+                style={{ color: theme.kickerColor }}
+              >
+                {block.subheading}
+              </p>
+            )}
+            <h2
+              className={`text-3xl sm:text-4xl font-bold leading-tight [text-wrap:balance] ${theme.headingClass}`}
+            >
+              {block.heading}
+            </h2>
+            <div
+              className={`border-t ${theme.borderClass} pt-6 space-y-4 max-w-prose leading-[1.8] ${theme.proseClass}`}
+            >
+              {paragraphs.map((p, idx) => (
+                <p
+                  key={idx}
+                  className={
+                    idx === 0
+                      ? 'first-letter:text-5xl first-letter:font-bold first-letter:float-left first-letter:mr-3 first-letter:leading-none'
+                      : ''
+                  }
+                >
+                  {p}
+                </p>
+              ))}
+            </div>
+            {block.ctaLabel && (
+              <div className="pt-2">
+                <button
+                  type="button"
+                  onClick={() => onAction(block.ctaUrl)}
+                  className={`inline-flex items-center gap-2 px-5 py-2.5 text-sm font-semibold rounded-lg hover:opacity-90 transition-opacity ${theme.buttonBorderClass}`}
+                  style={{ backgroundColor: theme.buttonBg, color: theme.buttonText }}
+                >
+                  <span>{block.ctaLabel}</span>
+                  <ArrowRight className="w-4 h-4" />
+                </button>
+              </div>
+            )}
+          </div>
+
+          <aside className="lg:col-span-4 bg-white border border-stone-200 rounded-2xl p-8 space-y-4">
+            <BrandImage
+              src={settings.logoVerticalUrl}
+              alt={settings.siteName}
+              settings={settings}
+              accent={theme.accentKey}
+              className="w-40 sm:w-48 max-h-48 mx-auto object-contain"
+            />
+            <div className="border-t border-stone-200 pt-4 text-center space-y-1">
+              <p className="font-brush text-2xl" style={{ color: theme.cardAccentColor }}>
+                {settings.tagline}
+              </p>
+              <p className="text-xs text-stone-500">{settings.subtitle}</p>
+            </div>
+          </aside>
+        </div>
+      </section>
+    );
+  }
+
+  if (block.type === 'gallery') {
+    const items = block.items || [];
+    const colClass =
+      block.columns === 2
+        ? 'grid-cols-1 sm:grid-cols-2'
+        : block.columns === 4
+          ? 'grid-cols-2 sm:grid-cols-3 lg:grid-cols-4'
+          : 'grid-cols-1 sm:grid-cols-2 lg:grid-cols-3';
+
+    return (
+      <section className="border-b border-stone-200" style={{ backgroundColor: theme.bgHex }}>
+        <div className="max-w-7xl mx-auto px-6 py-16 sm:py-20 space-y-10">
+          <div className="max-w-2xl space-y-3">
+            <div
+              className="h-1 w-12 rounded-full"
+              style={{ backgroundColor: theme.barColor }}
+              aria-hidden="true"
+            />
+            {block.subheading && (
+              <p
+                className="text-xs font-semibold uppercase tracking-[0.2em]"
+                style={{ color: theme.kickerColor }}
+              >
+                {block.subheading}
+              </p>
+            )}
+            <h2
+              className={`text-2xl sm:text-3xl font-bold [text-wrap:balance] ${theme.headingClass}`}
+            >
+              {block.heading}
+            </h2>
+            {block.body && <p className={`leading-relaxed ${theme.bodyClass}`}>{block.body}</p>}
+          </div>
+
+          {items.length === 0 ? (
+            <div className="bg-white border border-stone-200 rounded-xl p-10 text-center text-stone-500 text-sm">
+              Nenhuma foto adicionada a esta galeria ainda.
+            </div>
+          ) : (
+            <div className={`grid ${colClass} gap-5 sm:gap-6`}>
+              {items.map((item, idx) => {
+                const useContain =
+                  block.imageFit === 'contain' ||
+                  (!block.imageFit && /\/assets\/aistudio\/logo_/i.test(item.imageUrl || ''));
+                return (
+                  <figure
+                    key={idx}
+                    onClick={() => setLightboxIndex(idx)}
+                    className="group bg-white border border-stone-200 rounded-xl overflow-hidden flex flex-col cursor-pointer hover:border-stone-300 transition-colors"
+                  >
+                    <div className="relative w-full aspect-[4/3] max-h-[280px] bg-white border-b border-stone-100 overflow-hidden">
+                      <BrandImage
+                        src={item.imageUrl}
+                        alt={item.title}
+                        settings={settings}
+                        accent={theme.accentKey}
+                        titleFallback={item.meta || item.title}
+                        className={`absolute inset-0 w-full h-full ${
+                          useContain ? 'object-contain p-4 bg-transparent' : 'object-cover'
+                        } group-hover:scale-[1.03] transition-transform duration-300`}
+                      />
+                      <span className="absolute right-3 bottom-3 p-2 rounded-lg bg-stone-900/75 text-white opacity-0 group-hover:opacity-100 transition-opacity pointer-events-none">
+                        <Expand className="w-4 h-4" />
+                      </span>
+                    </div>
+                    <figcaption className="p-4 sm:p-5 space-y-1 flex-1">
+                      {item.meta && (
+                        <p className="text-xs font-medium" style={{ color: theme.cardAccentColor }}>
+                          {item.meta}
+                        </p>
+                      )}
+                      <h3 className="text-base font-semibold text-stone-900 leading-snug">
+                        {item.title}
+                      </h3>
+                      {item.description && (
+                        <p className="text-sm text-stone-600 leading-relaxed line-clamp-3">
+                          {item.description}
+                        </p>
+                      )}
+                    </figcaption>
+                  </figure>
+                );
+              })}
+            </div>
+          )}
+        </div>
+
+        <GalleryLightbox
+          items={items}
+          activeIndex={lightboxIndex}
+          settings={settings}
+          onChangeIndex={setLightboxIndex}
+          onClose={() => setLightboxIndex(null)}
+        />
+      </section>
+    );
+  }
+
+  if (block.type === 'video_embed') {
+    const mainEmbed = block.videoUrl ? parseVideoEmbedUrl(block.videoUrl) : null;
+    const extraVideos = (block.items || [])
+      .map((item) => ({
+        item,
+        parsed: parseVideoEmbedUrl(item.linkUrl || item.imageUrl || ''),
+      }))
+      .filter((entry) => entry.parsed !== null);
+
+    return (
+      <section className="border-b border-stone-200" style={{ backgroundColor: theme.bgHex }}>
+        <div className="max-w-7xl mx-auto px-6 py-16 sm:py-20 space-y-10">
+          <div className="max-w-2xl space-y-3">
+            <div
+              className="h-1 w-12 rounded-full"
+              style={{ backgroundColor: theme.barColor }}
+              aria-hidden="true"
+            />
+            {block.subheading && (
+              <p
+                className="text-xs font-semibold uppercase tracking-[0.2em]"
+                style={{ color: theme.kickerColor }}
+              >
+                {block.subheading}
+              </p>
+            )}
+            <h2
+              className={`text-2xl sm:text-3xl font-bold [text-wrap:balance] ${theme.headingClass}`}
+            >
+              {block.heading}
+            </h2>
+            {block.body && <p className={`leading-relaxed ${theme.bodyClass}`}>{block.body}</p>}
+          </div>
+
+          {mainEmbed && (
+            <div className="bg-white border border-stone-200 rounded-2xl overflow-hidden max-w-4xl">
+              <div className="aspect-video w-full bg-stone-950">
+                <iframe
+                  src={mainEmbed.embedUrl}
+                  title={block.heading || 'Vídeo incorporado'}
+                  className="w-full h-full border-0"
+                  allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+                  allowFullScreen
+                  loading="lazy"
+                  referrerPolicy="strict-origin-when-cross-origin"
+                />
+              </div>
+            </div>
+          )}
+
+          {extraVideos.length > 0 && (
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+              {extraVideos.map(({ item, parsed }, idx) => (
+                <div
+                  key={idx}
+                  className="bg-white border border-stone-200 rounded-xl overflow-hidden flex flex-col"
+                >
+                  <div className="aspect-video w-full bg-stone-950">
+                    <iframe
+                      src={parsed!.embedUrl}
+                      title={item.title || `Vídeo ${idx + 1}`}
+                      className="w-full h-full border-0"
+                      allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+                      allowFullScreen
+                      loading="lazy"
+                      referrerPolicy="strict-origin-when-cross-origin"
+                    />
+                  </div>
+                  {(item.title || item.description || item.meta) && (
+                    <div className="p-5 space-y-1.5">
+                      {item.meta && (
+                        <p className="text-xs font-medium" style={{ color: theme.cardAccentColor }}>
+                          {item.meta}
+                        </p>
+                      )}
+                      {item.title && (
+                        <h3 className="text-base font-semibold text-stone-900">{item.title}</h3>
+                      )}
+                      {item.description && (
+                        <p className="text-sm text-stone-600 leading-relaxed">{item.description}</p>
+                      )}
+                    </div>
+                  )}
+                </div>
+              ))}
+            </div>
+          )}
+
+          {!mainEmbed && extraVideos.length === 0 && (
+            <div className="bg-white border border-stone-200 rounded-xl p-10 text-center space-y-2 text-stone-500">
+              <Video className="w-8 h-8 mx-auto text-stone-300" />
+              <p className="text-sm">
+                Cole um link válido do YouTube ou Vimeo no editor desta página para exibir o vídeo.
+              </p>
+            </div>
+          )}
+        </div>
+      </section>
+    );
+  }
+
+  if (block.type === 'html_embed') {
+    return (
+      <section className="border-b border-stone-200" style={{ backgroundColor: theme.bgHex }}>
+        <div className="max-w-7xl mx-auto px-6 py-16 sm:py-20 space-y-6">
+          {(block.subheading || block.heading) && (
+            <div className="max-w-3xl space-y-3">
+              <div
+                className="h-1 w-12 rounded-full"
+                style={{ backgroundColor: theme.barColor }}
+                aria-hidden="true"
+              />
+              {block.subheading && (
+                <p
+                  className="text-xs font-semibold uppercase tracking-[0.2em]"
+                  style={{ color: theme.kickerColor }}
+                >
+                  {block.subheading}
+                </p>
+              )}
+              {block.heading && (
+                <h2
+                  className={`text-2xl sm:text-3xl font-bold [text-wrap:balance] ${theme.headingClass}`}
+                >
+                  {block.heading}
+                </h2>
+              )}
+            </div>
+          )}
+
+          {sanitizedHtml ? (
+            <div
+              className="cms-html-content bg-white border border-stone-200 rounded-2xl p-6 sm:p-8 text-stone-700 leading-relaxed space-y-4 [&_h3]:text-xl [&_h3]:font-semibold [&_h3]:text-stone-900 [&_h4]:text-lg [&_h4]:font-semibold [&_a]:underline [&_a]:text-[var(--cms-accent)] [&_ul]:list-disc [&_ul]:pl-5 [&_ol]:list-decimal [&_ol]:pl-5 [&_table]:w-full [&_table]:border-collapse [&_th]:border [&_th]:border-stone-200 [&_th]:bg-stone-50 [&_th]:p-2.5 [&_td]:border [&_td]:border-stone-200 [&_td]:p-2.5 [&_iframe]:w-full [&_iframe]:rounded-xl [&_iframe]:border [&_iframe]:border-stone-200"
+              style={{ ['--cms-accent' as string]: theme.cardAccentColor }}
+              dangerouslySetInnerHTML={{ __html: sanitizedHtml }}
+            />
+          ) : (
+            <div className="bg-white border border-stone-200 rounded-xl p-8 text-sm text-stone-500">
+              Bloco HTML vazio. Edite esta página no Painel CMS para inserir seu conteúdo HTML.
+            </div>
+          )}
+        </div>
+      </section>
+    );
+  }
+
+  if (block.type === 'cta_banner') {
+    return (
+      <section className="border-b border-stone-200" style={{ backgroundColor: theme.bgHex }}>
+        <div className="max-w-7xl mx-auto px-6 py-16 sm:py-20 flex flex-col lg:flex-row lg:items-center justify-between gap-8">
+          <div className="max-w-2xl space-y-3">
+            {block.subheading && (
+              <p
+                className="text-xs font-semibold uppercase tracking-[0.2em]"
+                style={{ color: theme.kickerColor }}
+              >
+                {block.subheading}
+              </p>
+            )}
+            <h2
+              className={`text-2xl sm:text-3xl font-bold leading-tight [text-wrap:balance] ${theme.headingClass}`}
+            >
+              {block.heading}
+            </h2>
+            {block.body && <p className={`leading-relaxed ${theme.bodyClass}`}>{block.body}</p>}
+          </div>
+          {block.ctaLabel && (
+            <button
+              type="button"
+              onClick={() => onAction(block.ctaUrl)}
+              className={`inline-flex items-center gap-2.5 px-6 py-3.5 text-sm font-semibold rounded-xl transition-opacity hover:opacity-90 whitespace-nowrap shrink-0 self-start lg:self-center ${theme.buttonBorderClass}`}
+              style={{
+                backgroundColor: theme.buttonBg,
+                color: theme.buttonText,
+              }}
+            >
+              <span>{block.ctaLabel}</span>
+              <ArrowRight className="w-4 h-4" />
+            </button>
+          )}
+        </div>
+      </section>
+    );
+  }
+
+  if (block.type === 'contact_section') {
+    return <ContactBlock block={block} settings={settings} theme={theme} />;
+  }
+
+  return null;
+};
+
+const HeroImageDisplay: React.FC<{ src: string; alt: string }> = ({ src, alt }) => {
+  const [failed, setFailed] = useState(false);
+
+  React.useEffect(() => {
+    setFailed(false);
+  }, [src]);
+
+  if (failed) return null;
+
+  return (
+    <div className="lg:col-span-5 flex items-center justify-center">
+      <img
+        src={src}
+        alt={alt}
+        referrerPolicy="no-referrer"
+        onError={() => setFailed(true)}
+        className="w-full h-auto max-h-[440px] object-contain mx-auto rounded-2xl"
+      />
+    </div>
+  );
+};
+
+const ContactBlock: React.FC<{
+  block: PageBlock;
+  settings: SiteSettings;
+  theme: BlockTheme;
+}> = ({ block, settings, theme }) => {
+  const [name, setName] = useState('');
+  const [email, setEmail] = useState('');
+  const [subject, setSubject] = useState('');
+  const [message, setMessage] = useState('');
+  const [submitting, setSubmitting] = useState(false);
+  const [feedback, setFeedback] = useState<{ type: 'success' | 'error'; text: string } | null>(
+    null
+  );
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setFeedback(null);
+
+    if (
+      name.trim().length < 2 ||
+      email.trim().length < 5 ||
+      subject.trim().length < 2 ||
+      message.trim().length < 10
+    ) {
+      setFeedback({
+        type: 'error',
+        text: 'Preencha todos os campos (a mensagem deve ter ao menos 10 caracteres).',
+      });
+      return;
+    }
+
+    setSubmitting(true);
+    try {
+      await submitContactMessage({ name, email, subject, message });
+      setFeedback({
+        type: 'success',
+        text: 'Mensagem enviada com sucesso! Nossa equipe responderá em breve.',
+      });
+      setName('');
+      setEmail('');
+      setSubject('');
+      setMessage('');
+    } catch {
+      setFeedback({
+        type: 'error',
+        text: 'Não foi possível enviar sua mensagem agora. Tente novamente em instantes.',
+      });
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  return (
+    <section className="border-b border-stone-200" style={{ backgroundColor: theme.bgHex }}>
+      <div className="max-w-7xl mx-auto px-6 py-16 sm:py-20 grid grid-cols-1 lg:grid-cols-12 gap-12">
+        <div className="lg:col-span-5 space-y-6">
+          <div
+            className="h-1 w-12 rounded-full"
+            style={{ backgroundColor: theme.barColor }}
+            aria-hidden="true"
+          />
+          {block.subheading && (
+            <p
+              className="text-xs font-semibold uppercase tracking-[0.2em]"
+              style={{ color: theme.kickerColor }}
+            >
+              {block.subheading}
+            </p>
+          )}
+          <h2 className={`text-3xl font-bold [text-wrap:balance] ${theme.headingClass}`}>
+            {block.heading}
+          </h2>
+          {block.body && <p className={`leading-relaxed ${theme.bodyClass}`}>{block.body}</p>}
+
+          <div
+            className={`border-t ${theme.borderClass} pt-6 space-y-4 text-sm ${theme.proseClass}`}
+          >
+            {settings.contactEmail && (
+              <div className="flex items-center gap-3">
+                <Mail className="w-4 h-4 shrink-0" style={{ color: theme.kickerColor }} />
+                <span>{settings.contactEmail}</span>
+              </div>
+            )}
+            {settings.contactPhone && (
+              <div className="flex items-center gap-3">
+                <Phone className="w-4 h-4 shrink-0" style={{ color: theme.kickerColor }} />
+                <span className="tabular-nums">{settings.contactPhone}</span>
+              </div>
+            )}
+            {settings.locationText && (
+              <div className="flex items-start gap-3">
+                <MapPin className="w-4 h-4 shrink-0 mt-0.5" style={{ color: theme.kickerColor }} />
+                <span>{settings.locationText}</span>
+              </div>
+            )}
+          </div>
+        </div>
+
+        <div className="lg:col-span-7 bg-white border border-stone-200 rounded-2xl p-6 sm:p-8">
+          <form onSubmit={handleSubmit} className="space-y-4">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div>
+                <label htmlFor="contact-name" className="block text-xs font-semibold text-stone-700 mb-1.5">
+                  Seu nome
+                </label>
+                <input
+                  id="contact-name"
+                  type="text"
+                  required
+                  maxLength={100}
+                  value={name}
+                  onChange={(e) => setName(e.target.value)}
+                  placeholder="Nome completo"
+                  className="w-full px-3.5 py-2.5 text-sm border border-stone-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#4A1D51]"
+                />
+              </div>
+              <div>
+                <label htmlFor="contact-email" className="block text-xs font-semibold text-stone-700 mb-1.5">
+                  E-mail
+                </label>
+                <input
+                  id="contact-email"
+                  type="email"
+                  required
+                  maxLength={120}
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  placeholder="voce@exemplo.org"
+                  className="w-full px-3.5 py-2.5 text-sm border border-stone-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#4A1D51]"
+                />
+              </div>
+            </div>
+
+            <div>
+              <label htmlFor="contact-subject" className="block text-xs font-semibold text-stone-700 mb-1.5">
+                Assunto
+              </label>
+              <input
+                id="contact-subject"
+                type="text"
+                required
+                maxLength={140}
+                value={subject}
+                onChange={(e) => setSubject(e.target.value)}
+                placeholder="Parceria escolar, oficina, diálogo..."
+                className="w-full px-3.5 py-2.5 text-sm border border-stone-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#4A1D51]"
+              />
+            </div>
+
+            <div>
+              <label htmlFor="contact-message" className="block text-xs font-semibold text-stone-700 mb-1.5">
+                Mensagem
+              </label>
+              <textarea
+                id="contact-message"
+                required
+                rows={4}
+                maxLength={2000}
+                value={message}
+                onChange={(e) => setMessage(e.target.value)}
+                placeholder="Conte como podemos colaborar..."
+                className="w-full px-3.5 py-2.5 text-sm border border-stone-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#4A1D51]"
+              />
+            </div>
+
+            {feedback && (
+              <div
+                className={`flex items-start gap-2.5 p-3.5 rounded-lg text-sm border ${
+                  feedback.type === 'success'
+                    ? 'bg-emerald-50 border-emerald-200 text-emerald-900'
+                    : 'bg-rose-50 border-rose-200 text-rose-900'
+                }`}
+              >
+                {feedback.type === 'success' ? (
+                  <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5 text-emerald-700" />
+                ) : (
+                  <AlertCircle className="w-4 h-4 shrink-0 mt-0.5 text-rose-700" />
+                )}
+                <span>{feedback.text}</span>
+              </div>
+            )}
+
+            <button
+              type="submit"
+              disabled={submitting}
+              className="inline-flex items-center gap-2 px-6 py-3 text-sm font-semibold rounded-xl transition-opacity hover:opacity-90 disabled:opacity-50"
+              style={{ backgroundColor: theme.buttonBg, color: theme.buttonText }}
+            >
+              <Send className="w-4 h-4" />
+              <span>{submitting ? 'Enviando...' : 'Enviar Mensagem'}</span>
+            </button>
+          </form>
+        </div>
+      </div>
+    </section>
+  );
+};

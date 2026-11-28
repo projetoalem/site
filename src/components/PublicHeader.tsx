@@ -1,0 +1,494 @@
+import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { ChevronDown, Menu, X } from 'lucide-react';
+import { MenuItem, SiteSettings } from '../types/cms';
+
+interface PublicHeaderProps {
+  settings: SiteSettings;
+  menus: MenuItem[];
+  activeSlug: string;
+  onNavigatePage: (slug: string) => void;
+  onOpenAdmin: () => void;
+}
+
+const NAV_GAP_PX = 24; // matches gap-6 (1.5rem = 24px)
+
+function isLightHex(hex: string): boolean {
+  const clean = hex.trim().replace('#', '');
+  if (!/^[0-9a-fA-F]{6}$/.test(clean)) return true;
+  const rgb = [
+    parseInt(clean.slice(0, 2), 16),
+    parseInt(clean.slice(2, 4), 16),
+    parseInt(clean.slice(4, 6), 16),
+  ].map((v) => {
+    const s = v / 255;
+    return s <= 0.03928 ? s / 12.92 : Math.pow((s + 0.055) / 1.055, 2.4);
+  });
+  const lum = 0.2126 * rgb[0] + 0.7152 * rgb[1] + 0.0722 * rgb[2];
+  return lum > 0.36;
+}
+
+export const PublicHeader: React.FC<PublicHeaderProps> = ({
+  settings,
+  menus,
+  activeSlug,
+  onNavigatePage,
+  onOpenAdmin,
+}) => {
+  const [mobileOpen, setMobileOpen] = useState(false);
+  const [openDropdownId, setOpenDropdownId] = useState<string | null>(null);
+  const [selectedMenuId, setSelectedMenuId] = useState<string | null>(null);
+  const [logoError, setLogoError] = useState(false);
+
+  const navRef = useRef<HTMLElement | null>(null);
+  const measureRefs = useRef<Array<HTMLSpanElement | null>>([]);
+  const moreMeasureRef = useRef<HTMLSpanElement | null>(null);
+
+  useEffect(() => {
+    setLogoError(false);
+  }, [settings.logoHeaderUrl]);
+
+  const headerItems = useMemo(
+    () =>
+      menus
+        .filter((m) => m.location === 'header' && m.visible)
+        .sort((a, b) => a.order - b.order),
+    [menus]
+  );
+
+  const topLevelItems = useMemo(
+    () => headerItems.filter((m) => !m.parentId),
+    [headerItems]
+  );
+
+  const [visibleCount, setVisibleCount] = useState<number>(topLevelItems.length);
+
+  const getChildren = useCallback(
+    (parentId: string) => headerItems.filter((m) => m.parentId === parentId),
+    [headerItems]
+  );
+
+  const activeMenuId = useMemo(() => {
+    const matchesSlug = (item: MenuItem) => {
+      if (item.linkType !== 'page') return false;
+      const normalized = item.target.replace(/^\//, '') || 'home';
+      return normalized === activeSlug;
+    };
+
+    if (selectedMenuId) {
+      const selected = headerItems.find((m) => m.id === selectedMenuId);
+      if (selected && matchesSlug(selected)) {
+        return selected.id;
+      }
+    }
+
+    const firstMatch = headerItems.find(matchesSlug);
+    return firstMatch ? firstMatch.id : null;
+  }, [headerItems, activeSlug, selectedMenuId]);
+
+  const recalcVisibleItems = useCallback(() => {
+    const navEl = navRef.current;
+    if (!navEl || topLevelItems.length === 0) {
+      setVisibleCount(topLevelItems.length);
+      return;
+    }
+
+    const available = navEl.clientWidth - 8;
+    if (available <= 0) return;
+
+    measureRefs.current.length = topLevelItems.length;
+    const widths = topLevelItems.map((_, idx) => {
+      const el = measureRefs.current[idx];
+      return el ? Math.ceil(el.getBoundingClientRect().width) : 0;
+    });
+
+    const totalAll =
+      widths.reduce((acc, w) => acc + w, 0) + Math.max(0, widths.length - 1) * NAV_GAP_PX;
+
+    if (totalAll <= available) {
+      setVisibleCount(topLevelItems.length);
+      return;
+    }
+
+    const moreWidth = Math.ceil(moreMeasureRef.current?.getBoundingClientRect().width || 64);
+    const budget = available - moreWidth - NAV_GAP_PX;
+
+    let used = 0;
+    let fitCount = 0;
+    for (let i = 0; i < widths.length; i += 1) {
+      const needed = (i === 0 ? 0 : NAV_GAP_PX) + widths[i];
+      if (used + needed <= budget) {
+        used += needed;
+        fitCount = i + 1;
+      } else {
+        break;
+      }
+    }
+
+    setVisibleCount(fitCount);
+  }, [topLevelItems]);
+
+  useLayoutEffect(() => {
+    recalcVisibleItems();
+  }, [recalcVisibleItems]);
+
+  useEffect(() => {
+    const navEl = navRef.current;
+    if (!navEl) return;
+
+    let rafId = 0;
+    const scheduleRecalc = () => {
+      cancelAnimationFrame(rafId);
+      rafId = requestAnimationFrame(recalcVisibleItems);
+    };
+
+    const observer =
+      typeof ResizeObserver !== 'undefined' ? new ResizeObserver(scheduleRecalc) : null;
+    observer?.observe(navEl);
+
+    window.addEventListener('resize', scheduleRecalc);
+    if (document.fonts?.ready) {
+      document.fonts.ready.then(scheduleRecalc).catch(() => {});
+    }
+
+    return () => {
+      cancelAnimationFrame(rafId);
+      observer?.disconnect();
+      window.removeEventListener('resize', scheduleRecalc);
+    };
+  }, [recalcVisibleItems]);
+
+  useEffect(() => {
+    if (!openDropdownId) return;
+    const handleKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setOpenDropdownId(null);
+    };
+    const handleClickOutside = (e: MouseEvent) => {
+      if (navRef.current && !navRef.current.contains(e.target as Node)) {
+        setOpenDropdownId(null);
+      }
+    };
+    window.addEventListener('keydown', handleKey);
+    document.addEventListener('mousedown', handleClickOutside);
+    return () => {
+      window.removeEventListener('keydown', handleKey);
+      document.removeEventListener('mousedown', handleClickOutside);
+    };
+  }, [openDropdownId]);
+
+  const handleLinkClick = (item: MenuItem) => {
+    setMobileOpen(false);
+    setOpenDropdownId(null);
+    setSelectedMenuId(item.id);
+    if (item.linkType === 'external') {
+      window.open(item.target, item.openInNewTab ? '_blank' : '_self', 'noopener,noreferrer');
+    } else {
+      onNavigatePage(item.target.replace(/^\//, '') || 'home');
+    }
+  };
+
+  const isTopItemActive = (item: MenuItem): boolean => {
+    if (!activeMenuId) return false;
+    if (item.id === activeMenuId) return true;
+    return getChildren(item.id).some((child) => child.id === activeMenuId);
+  };
+
+  const visibleItems = topLevelItems.slice(0, visibleCount);
+  const overflowItems = topLevelItems.slice(visibleCount);
+  const hasActiveOverflow = overflowItems.some(isTopItemActive);
+
+  const headerBg = settings.creamColor || '#F5E7D9';
+  const headerIsLight = isLightHex(headerBg);
+  const navBaseClass = headerIsLight
+    ? 'text-stone-800 hover:text-stone-950 border-transparent'
+    : 'text-white/90 hover:text-white border-transparent';
+  const activeBarColor = headerIsLight ? settings.primaryColor : '#FFFFFF';
+  const activeTextColor = headerIsLight ? settings.primaryColor : '#FFFFFF';
+
+  return (
+    <header
+      className="sticky top-0 z-40 border-b border-stone-300/60"
+      style={{ backgroundColor: headerBg }}
+    >
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 h-16 sm:h-20 flex items-center justify-between gap-4 sm:gap-6">
+        {/* Zone 1: Single Brand Lockup */}
+        <button
+          type="button"
+          onClick={() => {
+            setMobileOpen(false);
+            setOpenDropdownId(null);
+            setSelectedMenuId(null);
+            onNavigatePage('home');
+          }}
+          className="flex items-center shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 rounded-md"
+          style={{ ['--tw-ring-color' as string]: settings.primaryColor }}
+          aria-label={settings.siteName}
+        >
+          {!logoError && settings.logoHeaderUrl ? (
+            <img
+              src={settings.logoHeaderUrl}
+              alt={settings.siteName}
+              referrerPolicy="no-referrer"
+              onError={() => setLogoError(true)}
+              className="h-9 sm:h-11 w-auto object-contain"
+            />
+          ) : (
+            <span
+              className="font-brush text-2xl sm:text-3xl font-bold whitespace-nowrap shrink-0"
+              style={{ color: settings.primaryColor }}
+            >
+              {settings.siteName}
+            </span>
+          )}
+        </button>
+
+        {/* Zone 2: Dynamic CMS Navigation Links with Automatic Priority+ Overflow */}
+        <nav
+          ref={navRef}
+          className="relative hidden md:flex flex-1 min-w-0 items-center justify-center"
+          aria-label="Navegação principal"
+        >
+          {/* Off-flow pixel-accurate measurement strip (clipped so it never widens the page) */}
+          <div
+            aria-hidden="true"
+            className="pointer-events-none invisible absolute inset-0 overflow-hidden"
+          >
+            <div className="flex items-center gap-6 whitespace-nowrap w-max">
+              {topLevelItems.map((item, idx) => {
+                const hasChildren = getChildren(item.id).length > 0;
+                return (
+                  <span
+                    key={item.id}
+                    ref={(el) => {
+                      measureRefs.current[idx] = el;
+                    }}
+                    className="inline-flex items-center gap-1 text-sm font-semibold py-1 border-b-2 border-transparent whitespace-nowrap shrink-0"
+                  >
+                    <span>{item.label}</span>
+                    {hasChildren && <ChevronDown className="w-3.5 h-3.5" />}
+                  </span>
+                );
+              })}
+              <span
+                ref={moreMeasureRef}
+                className="inline-flex items-center gap-1 text-sm font-semibold py-1 border-b-2 border-transparent whitespace-nowrap shrink-0"
+              >
+                <span>Mais</span>
+                <ChevronDown className="w-3.5 h-3.5" />
+              </span>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-6">
+            {visibleItems.map((item) => {
+              const children = getChildren(item.id);
+              const isActive = isTopItemActive(item);
+
+              if (children.length > 0) {
+                return (
+                  <div
+                    key={item.id}
+                    className="relative"
+                    onMouseEnter={() => setOpenDropdownId(item.id)}
+                    onMouseLeave={() => setOpenDropdownId(null)}
+                  >
+                    <button
+                      type="button"
+                      onClick={() => handleLinkClick(item)}
+                      aria-expanded={openDropdownId === item.id}
+                      className={`inline-flex items-center gap-1 text-sm font-semibold transition-colors whitespace-nowrap shrink-0 py-1 border-b-2 ${
+                        isActive ? '' : navBaseClass
+                      }`}
+                      style={
+                        isActive
+                          ? { borderColor: activeBarColor, color: activeTextColor }
+                          : undefined
+                      }
+                    >
+                      <span>{item.label}</span>
+                      <ChevronDown className="w-3.5 h-3.5" />
+                    </button>
+                    {openDropdownId === item.id && (
+                      <div className="absolute left-0 top-full pt-2 w-56 z-50">
+                        <div className="bg-white border border-stone-200 rounded-xl shadow-lg py-1.5">
+                          {children.map((child) => {
+                            const childActive = child.id === activeMenuId;
+                            return (
+                              <button
+                                key={child.id}
+                                type="button"
+                                onClick={() => handleLinkClick(child)}
+                                className={`w-full text-left px-4 py-2 text-sm transition-colors ${
+                                  childActive
+                                    ? 'font-semibold bg-stone-50'
+                                    : 'text-stone-700 hover:bg-stone-50 hover:text-stone-900'
+                                }`}
+                                style={childActive ? { color: settings.primaryColor } : undefined}
+                              >
+                                {child.label}
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                );
+              }
+
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => handleLinkClick(item)}
+                  className={`text-sm font-semibold transition-colors whitespace-nowrap shrink-0 py-1 border-b-2 ${
+                    isActive ? '' : navBaseClass
+                  }`}
+                  style={
+                    isActive
+                      ? { borderColor: activeBarColor, color: activeTextColor }
+                      : undefined
+                  }
+                >
+                  {item.label}
+                </button>
+              );
+            })}
+
+            {overflowItems.length > 0 && (
+              <div
+                className="relative"
+                onMouseEnter={() => setOpenDropdownId('__more__')}
+                onMouseLeave={() => setOpenDropdownId(null)}
+              >
+                <button
+                  type="button"
+                  onClick={() =>
+                    setOpenDropdownId((prev) => (prev === '__more__' ? null : '__more__'))
+                  }
+                  aria-expanded={openDropdownId === '__more__'}
+                  className={`inline-flex items-center gap-1 text-sm font-semibold transition-colors whitespace-nowrap shrink-0 py-1 border-b-2 ${
+                    hasActiveOverflow ? '' : navBaseClass
+                  }`}
+                  style={
+                    hasActiveOverflow
+                      ? { borderColor: activeBarColor, color: activeTextColor }
+                      : undefined
+                  }
+                >
+                  <span>Mais</span>
+                  <ChevronDown className="w-3.5 h-3.5" />
+                </button>
+
+                {openDropdownId === '__more__' && (
+                  <div className="absolute right-0 top-full pt-2 w-60 z-50">
+                    <div className="bg-white border border-stone-200 rounded-xl shadow-lg py-1.5 max-h-[70vh] overflow-y-auto">
+                      {overflowItems.map((item) => {
+                        const children = getChildren(item.id);
+                        const isActive = item.id === activeMenuId;
+                        return (
+                          <div key={item.id}>
+                            <button
+                              type="button"
+                              onClick={() => handleLinkClick(item)}
+                              className={`w-full text-left px-4 py-2 text-sm transition-colors ${
+                                isActive
+                                  ? 'font-semibold bg-stone-50'
+                                  : 'text-stone-700 hover:bg-stone-50 hover:text-stone-900'
+                              }`}
+                              style={isActive ? { color: settings.primaryColor } : undefined}
+                            >
+                              {item.label}
+                            </button>
+                            {children.map((child) => {
+                              const childActive = child.id === activeMenuId;
+                              return (
+                                <button
+                                  key={child.id}
+                                  type="button"
+                                  onClick={() => handleLinkClick(child)}
+                                  className={`w-full text-left pl-7 pr-4 py-1.5 text-xs transition-colors ${
+                                    childActive
+                                      ? 'font-semibold bg-stone-50'
+                                      : 'text-stone-500 hover:bg-stone-50 hover:text-stone-900'
+                                  }`}
+                                  style={childActive ? { color: settings.primaryColor } : undefined}
+                                >
+                                  ↳ {child.label}
+                                </button>
+                              );
+                            })}
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
+        </nav>
+
+        {/* Zone 3: Single Primary Action + Mobile Drawer Trigger */}
+        <div className="flex items-center gap-3 shrink-0">
+          <button
+            type="button"
+            onClick={onOpenAdmin}
+            className="hidden md:inline-flex items-center justify-center px-4 py-2 text-xs font-semibold text-white rounded-lg transition-opacity hover:opacity-90 whitespace-nowrap shrink-0 shadow-xs"
+            style={{ backgroundColor: settings.primaryColor }}
+          >
+            Painel CMS
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setMobileOpen((prev) => !prev)}
+            className={`md:hidden p-2.5 rounded-lg border transition-colors ${
+              headerIsLight
+                ? 'border-stone-900/20 text-stone-900 bg-white/40 hover:bg-white/60'
+                : 'border-white/25 text-white bg-black/15 hover:bg-black/25'
+            }`}
+            aria-label={mobileOpen ? 'Fechar menu' : 'Abrir menu'}
+          >
+            {mobileOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
+          </button>
+        </div>
+      </div>
+
+      {/* Mobile Navigation Drawer */}
+      {mobileOpen && (
+        <div className="md:hidden border-t border-stone-200 bg-white px-6 py-4 space-y-2 max-h-[calc(100vh-4rem)] overflow-y-auto">
+          {headerItems.map((item) => {
+            const isChild = Boolean(item.parentId);
+            const isActive = item.id === activeMenuId;
+            return (
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => handleLinkClick(item)}
+                className={`block w-full text-left py-2.5 text-sm font-medium border-b border-stone-100 ${
+                  isChild ? 'pl-4' : ''
+                } ${isActive ? 'font-semibold' : 'text-stone-700 hover:text-stone-900'}`}
+                style={isActive ? { color: settings.primaryColor } : undefined}
+              >
+                {item.label}
+              </button>
+            );
+          })}
+          <div className="pt-2">
+            <button
+              type="button"
+              onClick={() => {
+                setMobileOpen(false);
+                onOpenAdmin();
+              }}
+              className="w-full py-2.5 px-4 text-sm font-semibold text-white rounded-lg"
+              style={{ backgroundColor: settings.primaryColor }}
+            >
+              Painel CMS
+            </button>
+          </div>
+        </div>
+      )}
+    </header>
+  );
+};
