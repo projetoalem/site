@@ -49,6 +49,7 @@ interface BlockTheme {
   borderClass: string;
   barColor: string;
   kickerColor: string;
+  accentRaw: string;
   cardAccentColor: string;
   buttonBg: string;
   buttonText: string;
@@ -156,8 +157,8 @@ function getBlockTheme(block: PageBlock, settings: SiteSettings): BlockTheme {
   const cardAccentColor =
     accentKey === 'cream'
       ? settings.primaryColor
-      : getRelativeLuminance(accentRaw) > 0.34
-        ? darkenHex(accentRaw, 0.56)
+      : getRelativeLuminance(accentRaw) > 0.38
+        ? darkenHex(accentRaw, 0.72)
         : accentRaw;
 
   const buttonBg = accentRaw;
@@ -182,6 +183,7 @@ function getBlockTheme(block: PageBlock, settings: SiteSettings): BlockTheme {
     borderClass: isDarkBg ? 'border-white/20' : 'border-stone-200',
     barColor,
     kickerColor,
+    accentRaw,
     cardAccentColor,
     buttonBg,
     buttonText,
@@ -189,7 +191,7 @@ function getBlockTheme(block: PageBlock, settings: SiteSettings): BlockTheme {
   };
 }
 
-function getCardTheme(block: PageBlock, settings: SiteSettings) {
+function getCardTheme(block: PageBlock, settings: SiteSettings, sectionIsDark = false) {
   const cardBgKey: CardBackgroundKey = block.cardBackground || 'white';
   const cardBgMap: Record<CardBackgroundKey, string> = {
     white: '#FFFFFF',
@@ -200,13 +202,30 @@ function getCardTheme(block: PageBlock, settings: SiteSettings) {
     orange: settings.accentColor,
     teal: settings.tealColor,
   };
-  const bgHex = cardBgMap[cardBgKey] || '#FFFFFF';
-  const isDark = getRelativeLuminance(bgHex) <= 0.38;
+  const solidBgHex = cardBgMap[cardBgKey] || '#FFFFFF';
+  const cardTransparency = Math.max(
+    0,
+    Math.min(100, Number(block.cardTransparency ?? 0))
+  );
+  const cardAlpha = Number(((100 - cardTransparency) / 100).toFixed(2));
+  const bgHex = cardTransparency > 0 ? hexToRgba(solidBgHex, cardAlpha) : solidBgHex;
+  const isDark =
+    cardTransparency >= 55 ? sectionIsDark : getRelativeLuminance(solidBgHex) <= 0.38;
+
   return {
     cardBgKey,
+    cardTransparency,
     bgHex,
     isDark,
-    borderClass: isDark ? 'border-white/20' : 'border-stone-200',
+    surfaceClass: '',
+    borderClass:
+      cardTransparency > 0
+        ? isDark
+          ? 'border-white/25'
+          : 'border-stone-900/12'
+        : isDark
+          ? 'border-white/20'
+          : 'border-stone-200',
     dividerClass: isDark ? 'border-white/15' : 'border-stone-100',
     titleClass: isDark ? 'text-white' : 'text-stone-900',
     bodyClass: isDark ? 'text-white/90' : 'text-stone-600',
@@ -288,9 +307,7 @@ const SingleBlock: React.FC<SingleBlockProps> = ({
     return sanitizeCustomHtml(block.body || '');
   }, [block.type, block.body]);
 
-  const sectionClass = `border-b border-stone-200 ${
-    settings.siteBackgroundUrl?.trim() ? 'backdrop-blur-[2px]' : ''
-  }`;
+  const sectionClass = 'border-b border-stone-200';
 
   if (block.type === 'hero') {
     const heroImage = (block.imageUrl || '').trim();
@@ -356,7 +373,18 @@ const SingleBlock: React.FC<SingleBlockProps> = ({
 
   if (block.type === 'pillars') {
     const items = block.items || [];
-    const cardTheme = getCardTheme(block, settings);
+    const cardTheme = getCardTheme(block, settings, theme.isDarkBg);
+    const effectiveCols = block.columns || (items.length === 3 ? 3 : 4);
+    const colClass =
+      effectiveCols === 2
+        ? 'sm:grid-cols-2'
+        : effectiveCols === 3
+          ? 'sm:grid-cols-2 lg:grid-cols-3'
+          : effectiveCols === 5
+            ? 'sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-5'
+            : effectiveCols === 6
+              ? 'sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-6'
+              : 'sm:grid-cols-2 lg:grid-cols-4';
     return (
       <section className={sectionClass} style={{ backgroundColor: theme.bgHex }}>
         <div className="max-w-5xl mx-auto px-6 py-14 sm:py-18 space-y-10">
@@ -387,7 +415,7 @@ const SingleBlock: React.FC<SingleBlockProps> = ({
             )}
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
+          <div className={`grid grid-cols-1 ${colClass} gap-5`}>
             {items.map((item, idx) => {
               const palette = [
                 settings.primaryColor,
@@ -396,21 +424,30 @@ const SingleBlock: React.FC<SingleBlockProps> = ({
                 settings.tealColor,
               ];
               const rawBarColor =
-                theme.accentKey === 'cream' ? palette[idx % palette.length] : theme.cardAccentColor;
-              const topColor = cardTheme.isDark
+                theme.accentKey === 'cream' ? palette[idx % palette.length] : theme.accentRaw;
+              const sameCardAndAccent =
+                (cardTheme.cardBgKey as string) === (theme.accentKey as string);
+              const topColor = sameCardAndAccent
+                ? cardTheme.isDark
+                  ? settings.creamColor
+                  : settings.primaryColor
+                : cardTheme.isDark && getRelativeLuminance(rawBarColor) < 0.22
+                  ? settings.creamColor
+                  : rawBarColor;
+              const linkColor = cardTheme.isDark
                 ? getRelativeLuminance(rawBarColor) > 0.38
                   ? rawBarColor
                   : settings.creamColor
-                : (cardTheme.cardBgKey as string) === (theme.accentKey as string)
+                : sameCardAndAccent
                   ? settings.primaryColor
-                  : rawBarColor;
+                  : theme.cardAccentColor;
               const rawLink = (item.linkUrl || '').trim();
               const isExternal = /^https?:\/\//i.test(rawLink);
               const actionLabel = (item.linkLabel || '').trim() || 'Saiba mais';
               return (
                 <div
                   key={idx}
-                  className={`border rounded-xl p-5 flex flex-col justify-between space-y-4 ${cardTheme.borderClass}`}
+                  className={`border rounded-xl p-5 flex flex-col justify-between space-y-4 ${cardTheme.surfaceClass} ${cardTheme.borderClass}`}
                   style={{ backgroundColor: cardTheme.bgHex }}
                 >
                   <div className="space-y-3">
@@ -432,7 +469,7 @@ const SingleBlock: React.FC<SingleBlockProps> = ({
                           target="_blank"
                           rel="noopener noreferrer"
                           className="inline-flex items-center gap-1.5 text-xs font-semibold hover:underline underline-offset-4"
-                          style={{ color: topColor }}
+                          style={{ color: linkColor }}
                         >
                           <span>{actionLabel}</span>
                           <ExternalLink className="w-3.5 h-3.5" />
@@ -442,7 +479,7 @@ const SingleBlock: React.FC<SingleBlockProps> = ({
                           type="button"
                           onClick={() => onAction(rawLink)}
                           className="inline-flex items-center gap-1.5 text-xs font-semibold hover:underline underline-offset-4"
-                          style={{ color: topColor }}
+                          style={{ color: linkColor }}
                         >
                           <span>{actionLabel}</span>
                           <ArrowRight className="w-3.5 h-3.5" />
@@ -475,9 +512,11 @@ const SingleBlock: React.FC<SingleBlockProps> = ({
 
   if (block.type === 'cards_grid') {
     const allItems = block.items || [];
-    const cardTheme = getCardTheme(block, settings);
+    const cardTheme = getCardTheme(block, settings, theme.isDarkBg);
     const cardActionColor = cardTheme.isDark
-      ? settings.creamColor
+      ? getRelativeLuminance(theme.accentRaw) > 0.38
+        ? theme.accentRaw
+        : settings.creamColor
       : (cardTheme.cardBgKey as string) === (theme.accentKey as string)
         ? settings.primaryColor
         : theme.cardAccentColor;
@@ -605,13 +644,17 @@ const SingleBlock: React.FC<SingleBlockProps> = ({
                         onSelectCard(item);
                       }
                     }}
-                    className={`group border ${cardTheme.borderClass} rounded-xl overflow-hidden transition-colors flex flex-col ${
+                    className={`group border ${cardTheme.surfaceClass} ${cardTheme.borderClass} rounded-xl overflow-hidden transition-colors flex flex-col ${
                       isInteractive ? 'cursor-pointer hover:opacity-95' : ''
                     }`}
                     style={{ backgroundColor: cardTheme.bgHex }}
                   >
                     {item.imageUrl?.trim() && (
-                      <div className={`relative aspect-[4/3] max-h-[280px] w-full overflow-hidden border-b ${cardTheme.dividerClass} bg-white`}>
+                      <div
+                        className={`relative aspect-[4/3] max-h-[280px] w-full overflow-hidden border-b ${cardTheme.dividerClass} ${
+                          cardTheme.cardTransparency > 0 ? 'bg-white/60' : 'bg-white'
+                        }`}
+                      >
                         <BrandImage
                           src={item.imageUrl}
                           alt={item.title}

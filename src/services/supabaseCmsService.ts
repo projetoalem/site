@@ -65,6 +65,11 @@ function sanitizeBlocks(blocks: PageBlock[]): PageBlock[] {
     ...(block.cardBackground && VALID_CARD_BACKGROUNDS.has(block.cardBackground)
       ? { cardBackground: block.cardBackground }
       : {}),
+    ...(typeof block.cardTransparency === 'number' && !Number.isNaN(block.cardTransparency)
+      ? {
+          cardTransparency: Math.max(0, Math.min(100, Math.round(block.cardTransparency))),
+        }
+      : {}),
     accent: block.accent || 'purple',
     ctaLabel: clampString(block.ctaLabel, 60),
     ctaUrl: clampString(block.ctaUrl, 200),
@@ -72,11 +77,14 @@ function sanitizeBlocks(blocks: PageBlock[]): PageBlock[] {
     videoUrl: clampString(block.videoUrl, 300),
     columns:
       block.columns === 2 ||
+      block.columns === 3 ||
       block.columns === 4 ||
       block.columns === 5 ||
       block.columns === 6
         ? block.columns
-        : 3,
+        : block.type === 'pillars'
+          ? 4
+          : 3,
     imageFit: block.imageFit === 'contain' ? 'contain' : 'cover',
     items: (block.items || []).slice(0, 18).map((item) => ({
       title: clampString(item.title, 120),

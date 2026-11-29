@@ -88,6 +88,7 @@ export interface PageBlock {
   body: string;
   background?: BlockBackgroundKey;
   cardBackground?: CardBackgroundKey;
+  cardTransparency?: number;
   accent: BrandAccentKey;
   ctaLabel: string;
   ctaUrl: string;

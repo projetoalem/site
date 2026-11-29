@@ -80,12 +80,13 @@ const createEmptyBlock = (type: BlockType): PageBlock => ({
         ? 'neutral'
         : 'white',
   cardBackground: 'white',
+  cardTransparency: 0,
   accent: type === 'cta_banner' ? 'orange' : 'purple',
   ctaLabel: type === 'hero' || type === 'cta_banner' ? 'Saiba mais' : '',
   ctaUrl: type === 'hero' || type === 'cta_banner' ? 'contato' : '',
   imageUrl: '',
   videoUrl: '',
-  columns: 3,
+  columns: type === 'pillars' ? 4 : 3,
   imageFit: 'cover',
   items:
     type === 'pillars' || type === 'gallery' || type === 'cards_grid'
@@ -639,7 +640,12 @@ export const PageEditorPanel: React.FC<PageEditorPanelProps> = ({
               block.type === 'cards_grid' ||
               block.type === 'rich_text' ||
               block.type === 'cta_banner';
-            const supportsGridOptions = block.type === 'gallery' || block.type === 'cards_grid';
+            const supportsCardTheme = block.type === 'pillars' || block.type === 'cards_grid';
+            const supportsColumns =
+              block.type === 'pillars' ||
+              block.type === 'cards_grid' ||
+              block.type === 'gallery';
+            const supportsImageFit = block.type === 'gallery' || block.type === 'cards_grid';
 
             const currentBgKey = resolveBlockBackgroundKey(block);
             const hasSiteBg = Boolean(settings.siteBackgroundUrl?.trim());
@@ -897,37 +903,6 @@ export const PageEditorPanel: React.FC<PageEditorPanelProps> = ({
                     </div>
                   </div>
 
-                  {(block.type === 'pillars' || block.type === 'cards_grid') && (
-                    <div>
-                      <label className="block text-xs font-semibold text-stone-700 mb-2">
-                        3. Cor dos Cartões (padrão: Branco)
-                      </label>
-                      <div className="flex flex-wrap items-center gap-1.5">
-                        {cardBackgroundOptions.map((opt) => {
-                          const selected = (block.cardBackground || 'white') === opt.key;
-                          return (
-                            <button
-                              key={opt.key}
-                              type="button"
-                              onClick={() => updateBlock(idx, { cardBackground: opt.key })}
-                              className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium rounded-lg border transition-colors ${
-                                selected
-                                  ? 'border-stone-900 bg-stone-900 text-white'
-                                  : 'border-stone-200 bg-white text-stone-700 hover:bg-stone-100'
-                              }`}
-                            >
-                              <span
-                                className="w-3.5 h-3.5 rounded-full border border-stone-300 shrink-0"
-                                style={{ backgroundColor: opt.hex }}
-                              />
-                              <span>{opt.label}</span>
-                            </button>
-                          );
-                        })}
-                      </div>
-                    </div>
-                  )}
-
                   {/* Mini Live Visual Preview of Background + Button/Details */}
                   <div
                     className="rounded-lg border border-stone-200 px-4 py-3 flex flex-wrap items-center justify-between gap-3 bg-cover bg-center"
@@ -980,78 +955,32 @@ export const PageEditorPanel: React.FC<PageEditorPanelProps> = ({
                   </div>
                 </div>
 
-                {(supportsGridOptions || supportsCta) && (
-                  <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-3 pt-1">
-                    {supportsGridOptions && (
-                      <>
-                        <div>
-                          <label className="block text-xs font-medium text-stone-600 mb-1">
-                            Colunas na Grade
-                          </label>
-                          <select
-                            value={block.columns || 3}
-                            onChange={(e) =>
-                              updateBlock(idx, {
-                                columns: Number(e.target.value) as 2 | 3 | 4 | 5 | 6,
-                              })
-                            }
-                            className="w-full px-3 py-1.5 text-sm border border-stone-300 rounded-lg bg-white"
-                          >
-                            <option value={2}>2 Colunas</option>
-                            <option value={3}>3 Colunas</option>
-                            <option value={4}>4 Colunas</option>
-                            <option value={5}>5 Colunas</option>
-                            <option value={6}>6 Colunas</option>
-                          </select>
-                        </div>
-                        <div>
-                          <label className="block text-xs font-medium text-stone-600 mb-1">
-                            Enquadramento das Imagens
-                          </label>
-                          <select
-                            value={block.imageFit || 'cover'}
-                            onChange={(e) =>
-                              updateBlock(idx, {
-                                imageFit: e.target.value as 'cover' | 'contain',
-                              })
-                            }
-                            className="w-full px-3 py-1.5 text-sm border border-stone-300 rounded-lg bg-white"
-                          >
-                            <option value="cover">Preencher cartão (Foto)</option>
-                            <option value="contain">Mostrar inteira (Logo/Arte)</option>
-                          </select>
-                        </div>
-                      </>
-                    )}
-
-                    {supportsCta && (
-                      <>
-                        <div>
-                          <label className="block text-xs font-medium text-stone-600 mb-1">
-                            Texto do Botão (opcional)
-                          </label>
-                          <input
-                            type="text"
-                            maxLength={60}
-                            value={block.ctaLabel}
-                            onChange={(e) => updateBlock(idx, { ctaLabel: e.target.value })}
-                            className="w-full px-3 py-1.5 text-sm border border-stone-300 rounded-lg"
-                          />
-                        </div>
-                        <div>
-                          <label className="block text-xs font-medium text-stone-600 mb-1">
-                            Destino do Botão (slug ou URL)
-                          </label>
-                          <input
-                            type="text"
-                            maxLength={200}
-                            value={block.ctaUrl}
-                            onChange={(e) => updateBlock(idx, { ctaUrl: e.target.value })}
-                            className="w-full px-3 py-1.5 text-sm border border-stone-300 rounded-lg"
-                          />
-                        </div>
-                      </>
-                    )}
+                {supportsCta && (
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
+                    <div>
+                      <label className="block text-xs font-medium text-stone-600 mb-1">
+                        Texto do Botão da Seção (opcional)
+                      </label>
+                      <input
+                        type="text"
+                        maxLength={60}
+                        value={block.ctaLabel}
+                        onChange={(e) => updateBlock(idx, { ctaLabel: e.target.value })}
+                        className="w-full px-3 py-1.5 text-sm border border-stone-300 rounded-lg"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-xs font-medium text-stone-600 mb-1">
+                        Destino do Botão da Seção (slug ou URL)
+                      </label>
+                      <input
+                        type="text"
+                        maxLength={200}
+                        value={block.ctaUrl}
+                        onChange={(e) => updateBlock(idx, { ctaUrl: e.target.value })}
+                        className="w-full px-3 py-1.5 text-sm border border-stone-300 rounded-lg"
+                      />
+                    </div>
                   </div>
                 )}
 
@@ -1059,7 +988,192 @@ export const PageEditorPanel: React.FC<PageEditorPanelProps> = ({
                   block.type === 'gallery' ||
                   block.type === 'cards_grid' ||
                   block.type === 'video_embed') && (
-                  <div className="border-t border-stone-100 pt-4 space-y-3">
+                  <div className="border-t border-stone-100 pt-4 space-y-4">
+                    {(supportsCardTheme || supportsColumns || supportsImageFit) && (() => {
+                      const cardBgKey = block.cardBackground || 'white';
+                      const cardSolidHex =
+                        cardBackgroundOptions.find((o) => o.key === cardBgKey)?.hex || '#FFFFFF';
+                      const cardTransp = Math.max(
+                        0,
+                        Math.min(100, Number(block.cardTransparency ?? 0))
+                      );
+                      const cardAlpha = Number(((100 - cardTransp) / 100).toFixed(2));
+                      const cleanHex = cardSolidHex.replace('#', '');
+                      const cr = parseInt(cleanHex.slice(0, 2), 16);
+                      const cg = parseInt(cleanHex.slice(2, 4), 16);
+                      const cb = parseInt(cleanHex.slice(4, 6), 16);
+                      const cardPreviewBg =
+                        cardTransp > 0 ? `rgba(${cr}, ${cg}, ${cb}, ${cardAlpha})` : cardSolidHex;
+                      const cardPreviewIsDark =
+                        cardTransp >= 55 ? previewBgIsDark : isDarkHexSimple(cardSolidHex);
+                      const effectiveColumns =
+                        block.columns ||
+                        (block.type === 'pillars' ? (block.items.length === 3 ? 3 : 4) : 3);
+
+                      return (
+                        <div className="bg-stone-50 border border-stone-200 rounded-xl p-4 space-y-3">
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <span className="text-xs font-semibold text-stone-800">
+                              Aparência e Disposição da Grade
+                            </span>
+                            {supportsCardTheme && (
+                              <span className="text-[11px] text-stone-500">
+                                Ajuste a cor e a transparência dos cartões aqui ao lado da lista
+                              </span>
+                            )}
+                          </div>
+
+                          {supportsCardTheme && (
+                            <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
+                              <div className="lg:col-span-8 space-y-1.5">
+                                <label className="block text-xs font-medium text-stone-700">
+                                  Cor dos Cartões (padrão: Branco)
+                                </label>
+                                <div className="flex flex-wrap items-center gap-1.5">
+                                  {cardBackgroundOptions.map((opt) => {
+                                    const selected = cardBgKey === opt.key;
+                                    return (
+                                      <button
+                                        key={opt.key}
+                                        type="button"
+                                        onClick={() => updateBlock(idx, { cardBackground: opt.key })}
+                                        className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium rounded-lg border transition-colors ${
+                                          selected
+                                            ? 'border-stone-900 bg-stone-900 text-white'
+                                            : 'border-stone-200 bg-white text-stone-700 hover:bg-stone-100'
+                                        }`}
+                                      >
+                                        <span
+                                          className="w-3.5 h-3.5 rounded-full border border-stone-300 shrink-0"
+                                          style={{ backgroundColor: opt.hex }}
+                                        />
+                                        <span>{opt.label}</span>
+                                      </button>
+                                    );
+                                  })}
+                                </div>
+                              </div>
+
+                              <div className="lg:col-span-4 space-y-1.5">
+                                <label className="block text-xs font-medium text-stone-700">
+                                  Transparência dos Cartões (%)
+                                </label>
+                                <div className="flex items-center gap-2">
+                                  <input
+                                    type="number"
+                                    inputMode="numeric"
+                                    min={0}
+                                    max={100}
+                                    step={1}
+                                    value={cardTransp}
+                                    onKeyDown={(e) => {
+                                      if (['e', 'E', '+', '-', '.', ','].includes(e.key)) {
+                                        e.preventDefault();
+                                      }
+                                    }}
+                                    onChange={(e) => {
+                                      const digits = e.target.value.replace(/\D/g, '');
+                                      const clamped =
+                                        digits === ''
+                                          ? 0
+                                          : Math.min(100, Math.max(0, parseInt(digits, 10)));
+                                      updateBlock(idx, { cardTransparency: clamped });
+                                    }}
+                                    className="w-24 px-3 py-1.5 text-sm font-mono-tabular text-center border border-stone-300 rounded-lg bg-white"
+                                  />
+                                  <span className="text-xs font-medium text-stone-600">
+                                    % (0 = sólido)
+                                  </span>
+                                </div>
+                              </div>
+                            </div>
+                          )}
+
+                          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 items-end">
+                            {supportsColumns && (
+                              <div>
+                                <label className="block text-xs font-medium text-stone-600 mb-1">
+                                  Colunas na Grade
+                                </label>
+                                <select
+                                  value={effectiveColumns}
+                                  onChange={(e) =>
+                                    updateBlock(idx, {
+                                      columns: Number(e.target.value) as 2 | 3 | 4 | 5 | 6,
+                                    })
+                                  }
+                                  className="w-full px-3 py-1.5 text-sm border border-stone-300 rounded-lg bg-white"
+                                >
+                                  <option value={2}>2 Colunas</option>
+                                  <option value={3}>3 Colunas</option>
+                                  <option value={4}>4 Colunas</option>
+                                  <option value={5}>5 Colunas</option>
+                                  <option value={6}>6 Colunas</option>
+                                </select>
+                              </div>
+                            )}
+
+                            {supportsImageFit && (
+                              <div>
+                                <label className="block text-xs font-medium text-stone-600 mb-1">
+                                  Enquadramento das Imagens
+                                </label>
+                                <select
+                                  value={block.imageFit || 'cover'}
+                                  onChange={(e) =>
+                                    updateBlock(idx, {
+                                      imageFit: e.target.value as 'cover' | 'contain',
+                                    })
+                                  }
+                                  className="w-full px-3 py-1.5 text-sm border border-stone-300 rounded-lg bg-white"
+                                >
+                                  <option value="cover">Preencher cartão (Foto)</option>
+                                  <option value="contain">Mostrar inteira (Logo/Arte)</option>
+                                </select>
+                              </div>
+                            )}
+
+                            {supportsCardTheme && (
+                              <div
+                                className="rounded-lg border border-stone-200 p-2.5 bg-cover bg-center"
+                                style={
+                                  hasSiteBg
+                                    ? {
+                                        backgroundImage: `linear-gradient(${currentBgHex}, ${currentBgHex}), url("${encodeURI(settings.siteBackgroundUrl!.trim()).replace(/"/g, '%22')}")`,
+                                      }
+                                    : { backgroundColor: currentBgHex }
+                                }
+                              >
+                                <div
+                                  className="rounded-md px-3 py-2 border border-black/10 backdrop-blur-xs space-y-1"
+                                  style={{ backgroundColor: cardPreviewBg }}
+                                >
+                                  <span
+                                    className="block w-7 h-1 rounded-full"
+                                    style={{
+                                      backgroundColor:
+                                        (cardBgKey as string) === (currentAccentKey as string)
+                                          ? cardPreviewIsDark
+                                            ? settings.creamColor
+                                            : settings.primaryColor
+                                          : currentAccentHex,
+                                    }}
+                                  />
+                                  <p
+                                    className={`text-[11px] font-semibold truncate ${
+                                      cardPreviewIsDark ? 'text-white' : 'text-stone-900'
+                                    }`}
+                                  >
+                                    Prévia do cartão ({cardTransp}% transp.)
+                                  </p>
+                                </div>
+                              </div>
+                            )}
+                          </div>
+                        </div>
+                      );
+                    })()}
+
                     <div className="flex items-center justify-between">
                       <span className="text-xs font-semibold text-stone-700">
                         {block.type === 'gallery'

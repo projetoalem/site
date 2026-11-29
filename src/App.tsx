@@ -196,8 +196,12 @@ function AppContent() {
         {safeSiteBg && (
           <div
             aria-hidden="true"
-            className="pointer-events-none fixed inset-0 -z-10 bg-cover bg-center"
-            style={{ backgroundImage: `url("${safeSiteBg}")` }}
+            className="pointer-events-none fixed top-0 left-0 w-full min-h-screen h-[100lvh] -z-10 bg-cover bg-center"
+            style={{
+              backgroundImage: `url("${safeSiteBg}")`,
+              transform: 'translate3d(0, 0, 0)',
+              backfaceVisibility: 'hidden',
+            }}
           />
         )}
         {currentPage ? (

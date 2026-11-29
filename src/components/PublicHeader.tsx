@@ -41,6 +41,7 @@ export const PublicHeader: React.FC<PublicHeaderProps> = ({
   const navRef = useRef<HTMLElement | null>(null);
   const measureRefs = useRef<Array<HTMLSpanElement | null>>([]);
   const moreMeasureRef = useRef<HTMLSpanElement | null>(null);
+  const lastPointerTypeRef = useRef<string>('mouse');
 
   useEffect(() => {
     setLogoError(false);
@@ -145,6 +146,11 @@ export const PublicHeader: React.FC<PublicHeaderProps> = ({
     observer?.observe(navEl);
 
     window.addEventListener('resize', scheduleRecalc);
+    const onOrientationChange = () => {
+      scheduleRecalc();
+      window.setTimeout(scheduleRecalc, 150);
+    };
+    window.addEventListener('orientationchange', onOrientationChange);
     if (document.fonts?.ready) {
       document.fonts.ready.then(scheduleRecalc).catch(() => {});
     }
@@ -153,6 +159,7 @@ export const PublicHeader: React.FC<PublicHeaderProps> = ({
       cancelAnimationFrame(rafId);
       observer?.disconnect();
       window.removeEventListener('resize', scheduleRecalc);
+      window.removeEventListener('orientationchange', onOrientationChange);
     };
   }, [recalcVisibleItems]);
 
@@ -161,16 +168,16 @@ export const PublicHeader: React.FC<PublicHeaderProps> = ({
     const handleKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') setOpenDropdownId(null);
     };
-    const handleClickOutside = (e: MouseEvent) => {
+    const handleClickOutside = (e: PointerEvent) => {
       if (navRef.current && !navRef.current.contains(e.target as Node)) {
         setOpenDropdownId(null);
       }
     };
     window.addEventListener('keydown', handleKey);
-    document.addEventListener('mousedown', handleClickOutside);
+    document.addEventListener('pointerdown', handleClickOutside);
     return () => {
       window.removeEventListener('keydown', handleKey);
-      document.removeEventListener('mousedown', handleClickOutside);
+      document.removeEventListener('pointerdown', handleClickOutside);
     };
   }, [openDropdownId]);
 
@@ -288,17 +295,31 @@ export const PublicHeader: React.FC<PublicHeaderProps> = ({
               const isActive = isTopItemActive(item);
 
               if (children.length > 0) {
+                const isOpen = openDropdownId === item.id;
                 return (
                   <div
                     key={item.id}
                     className="relative"
-                    onMouseEnter={() => setOpenDropdownId(item.id)}
-                    onMouseLeave={() => setOpenDropdownId(null)}
+                    onPointerEnter={(e) => {
+                      if (e.pointerType === 'mouse') setOpenDropdownId(item.id);
+                    }}
+                    onPointerLeave={(e) => {
+                      if (e.pointerType === 'mouse') setOpenDropdownId(null);
+                    }}
                   >
                     <button
                       type="button"
-                      onClick={() => handleLinkClick(item)}
-                      aria-expanded={openDropdownId === item.id}
+                      onPointerDown={(e) => {
+                        lastPointerTypeRef.current = e.pointerType || 'mouse';
+                      }}
+                      onClick={() => {
+                        if (lastPointerTypeRef.current !== 'mouse') {
+                          setOpenDropdownId((prev) => (prev === item.id ? null : item.id));
+                        } else {
+                          handleLinkClick(item);
+                        }
+                      }}
+                      aria-expanded={isOpen}
                       className={`inline-flex items-center gap-1 text-sm font-semibold transition-colors whitespace-nowrap shrink-0 py-1 border-b-2 ${
                         isActive ? '' : navBaseClass
                       }`}
@@ -309,11 +330,31 @@ export const PublicHeader: React.FC<PublicHeaderProps> = ({
                       }
                     >
                       <span>{item.label}</span>
-                      <ChevronDown className="w-3.5 h-3.5" />
+                      <ChevronDown
+                        className={`w-3.5 h-3.5 transition-transform duration-150 ${
+                          isOpen ? 'rotate-180' : ''
+                        }`}
+                      />
                     </button>
-                    {openDropdownId === item.id && (
-                      <div className="absolute left-0 top-full pt-2 w-56 z-50">
-                        <div className="bg-white border border-stone-200 rounded-xl shadow-lg py-1.5">
+                    {isOpen && (
+                      <div className="absolute left-0 top-full pt-2 w-60 z-50">
+                        <div className="bg-white border border-stone-200 rounded-xl shadow-lg py-1.5 max-h-[70vh] overflow-y-auto">
+                          <button
+                            type="button"
+                            onClick={() => handleLinkClick(item)}
+                            className={`w-full text-left px-4 py-2 text-sm border-b border-stone-100 transition-colors ${
+                              item.id === activeMenuId
+                                ? 'font-semibold bg-stone-50'
+                                : 'font-medium text-stone-800 hover:bg-stone-50 hover:text-stone-950'
+                            }`}
+                            style={
+                              item.id === activeMenuId
+                                ? { color: settings.primaryColor }
+                                : undefined
+                            }
+                          >
+                            {item.label}
+                          </button>
                           {children.map((child) => {
                             const childActive = child.id === activeMenuId;
                             return (
@@ -361,8 +402,12 @@ export const PublicHeader: React.FC<PublicHeaderProps> = ({
             {overflowItems.length > 0 && (
               <div
                 className="relative"
-                onMouseEnter={() => setOpenDropdownId('__more__')}
-                onMouseLeave={() => setOpenDropdownId(null)}
+                onPointerEnter={(e) => {
+                  if (e.pointerType === 'mouse') setOpenDropdownId('__more__');
+                }}
+                onPointerLeave={(e) => {
+                  if (e.pointerType === 'mouse') setOpenDropdownId(null);
+                }}
               >
                 <button
                   type="button"
@@ -380,7 +425,11 @@ export const PublicHeader: React.FC<PublicHeaderProps> = ({
                   }
                 >
                   <span>Mais</span>
-                  <ChevronDown className="w-3.5 h-3.5" />
+                  <ChevronDown
+                    className={`w-3.5 h-3.5 transition-transform duration-150 ${
+                      openDropdownId === '__more__' ? 'rotate-180' : ''
+                    }`}
+                  />
                 </button>
 
                 {openDropdownId === '__more__' && (
