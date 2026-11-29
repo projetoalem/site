@@ -14,7 +14,7 @@
 
   html {
     font-family: var(--font-sans);
-    scroll-behavior: smooth;
+    overflow-anchor: none;
   }
 }
 

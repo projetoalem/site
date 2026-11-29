@@ -1,25 +1,34 @@
 import React, { useState } from 'react';
 import { CheckCircle2, Mail, Plus, ShieldCheck, Trash2 } from 'lucide-react';
-import { BOOTSTRAP_ADMIN_EMAIL } from '../../firebase';
 import {
   addAdminUser,
   deleteContactMessage,
   removeAdminUser,
   updateContactMessageStatus,
 } from '../../services/cmsService';
-import { isSupabaseConfigured } from '../../supabase';
 import { AdminUser, ContactMessage, ContactMessageStatus } from '../../types/cms';
 
 export const MessagesPanel: React.FC<{ messages: ContactMessage[] }> = ({ messages }) => {
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
 
   const handleStatus = async (id: string, status: ContactMessageStatus) => {
-    await updateContactMessageStatus(id, status);
+    setError(null);
+    try {
+      await updateContactMessageStatus(id, status);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Não foi possível atualizar o status.');
+    }
   };
 
   const handleDelete = async (id: string) => {
-    await deleteContactMessage(id);
-    setConfirmDeleteId(null);
+    setError(null);
+    try {
+      await deleteContactMessage(id);
+      setConfirmDeleteId(null);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Não foi possível excluir a mensagem.');
+    }
   };
 
   return (
@@ -30,6 +39,12 @@ export const MessagesPanel: React.FC<{ messages: ContactMessage[] }> = ({ messag
           Mensagens enviadas pelos visitantes através do formulário público do site.
         </p>
       </div>
+
+      {error && (
+        <div className="p-3 bg-rose-50 border border-rose-200 rounded-lg text-xs text-rose-900">
+          {error}
+        </div>
+      )}
 
       {messages.length === 0 ? (
         <div className="bg-white border border-stone-200 rounded-xl p-10 text-center space-y-2">
@@ -102,41 +117,46 @@ export const MessagesPanel: React.FC<{ messages: ContactMessage[] }> = ({ messag
   );
 };
 
-export const AdminsPanel: React.FC<{ admins: AdminUser[]; currentUid: string }> = ({
-  admins,
-  currentUid,
-}) => {
-  const [uid, setUid] = useState('');
+export const AdminsPanel: React.FC<{
+  admins: AdminUser[];
+  currentUid: string;
+  currentEmail?: string | null;
+}> = ({ admins, currentUid, currentEmail }) => {
   const [email, setEmail] = useState('');
   const [name, setName] = useState('');
   const [role, setRole] = useState<'admin' | 'editor'>('editor');
   const [saving, setSaving] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
 
   const handleAdd = async (e: React.FormEvent) => {
     e.preventDefault();
-    if ((!isSupabaseConfigured && !uid.trim()) || !email.trim() || !name.trim()) return;
+    if (!email.trim() || !name.trim()) return;
     setSaving(true);
     setNotice(null);
+    setError(null);
     try {
-      await addAdminUser({ uid, email, name, role }, currentUid);
-      setUid('');
+      await addAdminUser({ uid: '', email, name, role }, currentUid);
       setEmail('');
       setName('');
-      setNotice('Colaborador autorizado no CMS.');
+      setNotice(
+        'Administrador registrado na tabela admins. Crie a senha dele em Supabase → Authentication → Users (com Auto Confirm) para liberar o acesso.'
+      );
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Não foi possível adicionar o administrador.');
     } finally {
       setSaving(false);
     }
   };
+
+  const normalizedCurrentEmail = (currentEmail || '').trim().toLowerCase();
 
   return (
     <div className="space-y-6">
       <div>
         <h2 className="text-lg font-semibold text-stone-900">Administradores & Equipe</h2>
         <p className="text-xs text-stone-500">
-          {isSupabaseConfigured
-            ? `O administrador principal (${BOOTSTRAP_ADMIN_EMAIL}) possui acesso permanente. Adicione outros colaboradores pelo e-mail cadastrado.`
-            : `O administrador principal (${BOOTSTRAP_ADMIN_EMAIL}) possui acesso permanente. Adicione outros colaboradores pelo UID do Firebase Auth.`}
+          O acesso ao painel CMS é controlado exclusivamente pelos registros da tabela <code className="font-mono">admins</code> no banco de dados.
         </p>
       </div>
 
@@ -147,29 +167,25 @@ export const AdminsPanel: React.FC<{ admins: AdminUser[]; currentUid: string }> 
         </div>
       )}
 
+      {error && (
+        <div className="p-3 bg-rose-50 border border-rose-200 rounded-lg text-xs text-rose-900">
+          {error}
+        </div>
+      )}
+
       <form
         onSubmit={handleAdd}
         className="bg-white border border-stone-200 rounded-xl p-6 space-y-4"
       >
-        <h3 className="text-sm font-semibold text-stone-900">Autorizar Novo Gestor</h3>
+        <h3 className="text-sm font-semibold text-stone-900">Autorizar Novo Gestor no Banco</h3>
         <div className="grid grid-cols-1 md:grid-cols-4 gap-3">
-          {!isSupabaseConfigured && (
-            <input
-              type="text"
-              required
-              placeholder="UID do usuário (Firebase)"
-              value={uid}
-              onChange={(e) => setUid(e.target.value)}
-              className="px-3 py-2 text-xs font-mono border border-stone-300 rounded-lg"
-            />
-          )}
           <input
             type="text"
             required
             placeholder="Nome completo"
             value={name}
             onChange={(e) => setName(e.target.value)}
-            className={`px-3 py-2 text-sm border border-stone-300 rounded-lg ${isSupabaseConfigured ? 'md:col-span-2' : ''}`}
+            className="px-3 py-2 text-sm border border-stone-300 rounded-lg md:col-span-2"
           />
           <input
             type="email"
@@ -208,40 +224,70 @@ export const AdminsPanel: React.FC<{ admins: AdminUser[]; currentUid: string }> 
                 <th className="py-3 px-4">Nome</th>
                 <th className="py-3 px-4">E-mail</th>
                 <th className="py-3 px-4">Papel</th>
-                <th className="py-3 px-4">UID</th>
                 <th className="py-3 px-4 text-right">Ações</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-stone-100 text-sm">
-              <tr className="bg-stone-50/40">
-                <td className="py-3 px-4 font-medium text-stone-900">Administrador Principal</td>
-                <td className="py-3 px-4 text-xs text-stone-600">{BOOTSTRAP_ADMIN_EMAIL}</td>
-                <td className="py-3 px-4 text-xs font-medium text-[#4A1D51]">
-                  <span className="inline-flex items-center gap-1">
-                    <ShieldCheck className="w-3.5 h-3.5" /> Titular
-                  </span>
-                </td>
-                <td className="py-3 px-4 font-mono-tabular text-xs text-stone-400">Sistema</td>
-                <td className="py-3 px-4 text-right text-xs text-stone-400">Protegido</td>
-              </tr>
-              {admins.map((adm) => (
-                <tr key={adm.id}>
-                  <td className="py-3 px-4 font-medium text-stone-900">{adm.name}</td>
-                  <td className="py-3 px-4 text-xs text-stone-600">{adm.email}</td>
-                  <td className="py-3 px-4 text-xs capitalize text-stone-700">{adm.role}</td>
-                  <td className="py-3 px-4 font-mono-tabular text-xs text-stone-500">{adm.id}</td>
-                  <td className="py-3 px-4 text-right">
-                    <button
-                      type="button"
-                      onClick={() => removeAdminUser(adm.id)}
-                      className="p-1.5 text-rose-700 border border-rose-200 rounded hover:bg-rose-50"
-                      aria-label="Remover acesso"
-                    >
-                      <Trash2 className="w-3.5 h-3.5" />
-                    </button>
+              {admins.length === 0 ? (
+                <tr>
+                  <td colSpan={4} className="py-6 px-4 text-center text-xs text-stone-500">
+                    Nenhum administrador listado na tabela ainda.
                   </td>
                 </tr>
-              ))}
+              ) : (
+                admins.map((adm) => {
+                  const isSelf =
+                    adm.id === currentUid ||
+                    (normalizedCurrentEmail !== '' &&
+                      adm.email.trim().toLowerCase() === normalizedCurrentEmail);
+                  return (
+                    <tr key={adm.id} className={isSelf ? 'bg-stone-50/50' : ''}>
+                      <td className="py-3 px-4 font-medium text-stone-900">
+                        {adm.name}
+                        {isSelf && (
+                          <span className="ml-2 text-[11px] font-normal text-stone-500">
+                            (Você)
+                          </span>
+                        )}
+                      </td>
+                      <td className="py-3 px-4 text-xs text-stone-600">{adm.email}</td>
+                      <td className="py-3 px-4 text-xs capitalize text-stone-700">
+                        <span className="inline-flex items-center gap-1">
+                          {adm.role === 'admin' && (
+                            <ShieldCheck className="w-3.5 h-3.5 text-[#4A1D51]" />
+                          )}
+                          {adm.role}
+                        </span>
+                      </td>
+                      <td className="py-3 px-4 text-right">
+                        {isSelf ? (
+                          <span className="text-xs text-stone-400">Sessão atual</span>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={async () => {
+                              setError(null);
+                              try {
+                                await removeAdminUser(adm.id);
+                              } catch (err) {
+                                setError(
+                                  err instanceof Error
+                                    ? err.message
+                                    : 'Não foi possível remover o administrador.'
+                                );
+                              }
+                            }}
+                            className="p-1.5 text-rose-700 border border-rose-200 rounded hover:bg-rose-50"
+                            aria-label="Remover acesso"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        )}
+                      </td>
+                    </tr>
+                  );
+                })
+              )}
             </tbody>
           </table>
         </div>

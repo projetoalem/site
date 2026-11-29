@@ -1,5 +1,3 @@
-import { getDownloadURL, ref, uploadBytesResumable } from 'firebase/storage';
-import { storage } from '../firebase';
 import { isSupabaseConfigured, supabase } from '../supabase';
 
 const ALLOWED_IMAGE_TYPES = new Set([
@@ -81,6 +79,12 @@ export async function uploadImageToStorage(
   file: File,
   onProgress?: (percent: number) => void
 ): Promise<string> {
+  if (!isSupabaseConfigured || !supabase) {
+    throw new Error(
+      'Supabase não configurado. Configure VITE_SUPABASE_URL e VITE_SUPABASE_ANON_KEY para enviar imagens.'
+    );
+  }
+
   if (!ALLOWED_IMAGE_TYPES.has(file.type)) {
     throw new Error('Formato não suportado. Envie imagens JPG, PNG, WebP ou GIF.');
   }
@@ -100,65 +104,24 @@ export async function uploadImageToStorage(
 
   const objectPath = `cms-images/${Date.now()}-${safeBaseName}.${ext}`;
 
-  if (isSupabaseConfigured && supabase) {
-    if (onProgress) onProgress(30);
-    const { error: uploadError } = await supabase.storage
-      .from('cms-images')
-      .upload(objectPath, blob, {
-        contentType: mime,
-        upsert: false,
-      });
+  if (onProgress) onProgress(30);
+  const { error: uploadError } = await supabase.storage
+    .from('cms-images')
+    .upload(objectPath, blob, {
+      contentType: mime,
+      upsert: false,
+    });
 
-    if (uploadError) {
-      throw new Error(
-        `Falha ao enviar imagem para o Supabase Storage (${uploadError.message}). Verifique se o bucket "cms-images" foi criado pelo schema.sql.`
-      );
-    }
-
-    if (onProgress) onProgress(100);
-    const { data } = supabase.storage.from('cms-images').getPublicUrl(objectPath);
-    if (!data?.publicUrl) {
-      throw new Error('Imagem enviada, mas não foi possível obter a URL pública.');
-    }
-    return data.publicUrl;
+  if (uploadError) {
+    throw new Error(
+      `Falha ao enviar imagem para o Supabase Storage (${uploadError.message}). Verifique se o bucket "cms-images" foi criado pelo schema.sql.`
+    );
   }
 
-  const storageRef = ref(storage, objectPath);
-
-  return new Promise((resolve, reject) => {
-    const task = uploadBytesResumable(storageRef, blob, { contentType: mime });
-
-    task.on(
-      'state_changed',
-      (snapshot) => {
-        if (onProgress && snapshot.totalBytes > 0) {
-          onProgress(Math.round((snapshot.bytesTransferred / snapshot.totalBytes) * 100));
-        }
-      },
-      (error) => {
-        const code = (error as { code?: string })?.code || '';
-        if (code === 'storage/unauthorized' || code === 'storage/unauthenticated') {
-          reject(
-            new Error(
-              'Permissão negada no Firebase Storage. Ative o Storage no Console do Firebase e publique as regras de storage.rules.'
-            )
-          );
-        } else {
-          reject(
-            new Error(
-              'Falha ao enviar imagem para o Firebase Storage. Verifique se o serviço Storage está ativado no projeto.'
-            )
-          );
-        }
-      },
-      async () => {
-        try {
-          const url = await getDownloadURL(task.snapshot.ref);
-          resolve(url);
-        } catch {
-          reject(new Error('Imagem enviada, mas não foi possível gerar a URL pública.'));
-        }
-      }
-    );
-  });
+  if (onProgress) onProgress(100);
+  const { data } = supabase.storage.from('cms-images').getPublicUrl(objectPath);
+  if (!data?.publicUrl) {
+    throw new Error('Imagem enviada, mas não foi possível obter a URL pública.');
+  }
+  return data.publicUrl;
 }

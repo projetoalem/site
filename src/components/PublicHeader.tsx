@@ -7,7 +7,6 @@ interface PublicHeaderProps {
   menus: MenuItem[];
   activeSlug: string;
   onNavigatePage: (slug: string) => void;
-  onOpenAdmin: () => void;
 }
 
 const NAV_GAP_PX = 24; // matches gap-6 (1.5rem = 24px)
@@ -32,7 +31,6 @@ export const PublicHeader: React.FC<PublicHeaderProps> = ({
   menus,
   activeSlug,
   onNavigatePage,
-  onOpenAdmin,
 }) => {
   const [mobileOpen, setMobileOpen] = useState(false);
   const [openDropdownId, setOpenDropdownId] = useState<string | null>(null);
@@ -180,7 +178,10 @@ export const PublicHeader: React.FC<PublicHeaderProps> = ({
     setOpenDropdownId(null);
     setSelectedMenuId(item.id);
     if (item.linkType === 'external') {
-      window.open(item.target, item.openInNewTab ? '_blank' : '_self', 'noopener,noreferrer');
+      const targetUrl = item.target.trim();
+      if (/^https?:\/\//i.test(targetUrl)) {
+        window.open(targetUrl, item.openInNewTab ? '_blank' : '_self', 'noopener,noreferrer');
+      }
     } else {
       onNavigatePage(item.target.replace(/^\//, '') || 'home');
     }
@@ -428,21 +429,12 @@ export const PublicHeader: React.FC<PublicHeaderProps> = ({
           </div>
         </nav>
 
-        {/* Zone 3: Single Primary Action + Mobile Drawer Trigger */}
-        <div className="flex items-center gap-3 shrink-0">
-          <button
-            type="button"
-            onClick={onOpenAdmin}
-            className="hidden md:inline-flex items-center justify-center px-4 py-2 text-xs font-semibold text-white rounded-lg transition-opacity hover:opacity-90 whitespace-nowrap shrink-0 shadow-xs"
-            style={{ backgroundColor: settings.primaryColor }}
-          >
-            Painel CMS
-          </button>
-
+        {/* Mobile Drawer Trigger */}
+        <div className="flex items-center md:hidden shrink-0">
           <button
             type="button"
             onClick={() => setMobileOpen((prev) => !prev)}
-            className={`md:hidden p-2.5 rounded-lg border transition-colors ${
+            className={`p-2.5 rounded-lg border transition-colors ${
               headerIsLight
                 ? 'border-stone-900/20 text-stone-900 bg-white/40 hover:bg-white/60'
                 : 'border-white/25 text-white bg-black/15 hover:bg-black/25'
@@ -465,7 +457,7 @@ export const PublicHeader: React.FC<PublicHeaderProps> = ({
                 key={item.id}
                 type="button"
                 onClick={() => handleLinkClick(item)}
-                className={`block w-full text-left py-2.5 text-sm font-medium border-b border-stone-100 ${
+                className={`block w-full text-left py-2.5 text-sm font-medium border-b border-stone-100 last:border-b-0 ${
                   isChild ? 'pl-4' : ''
                 } ${isActive ? 'font-semibold' : 'text-stone-700 hover:text-stone-900'}`}
                 style={isActive ? { color: settings.primaryColor } : undefined}
@@ -474,19 +466,6 @@ export const PublicHeader: React.FC<PublicHeaderProps> = ({
               </button>
             );
           })}
-          <div className="pt-2">
-            <button
-              type="button"
-              onClick={() => {
-                setMobileOpen(false);
-                onOpenAdmin();
-              }}
-              className="w-full py-2.5 px-4 text-sm font-semibold text-white rounded-lg"
-              style={{ backgroundColor: settings.primaryColor }}
-            >
-              Painel CMS
-            </button>
-          </div>
         </div>
       )}
     </header>

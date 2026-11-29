@@ -177,7 +177,6 @@ export const PageBlockRenderer: React.FC<PageBlockRendererProps> = ({
       window.open(target, '_blank', 'noopener,noreferrer');
     } else {
       onNavigatePage(target.replace(/^\//, '') || 'home');
-      window.scrollTo({ top: 0, behavior: 'smooth' });
     }
   };
 

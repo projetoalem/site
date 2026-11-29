@@ -176,7 +176,7 @@ export const SiteSettingsPanel: React.FC<SiteSettingsPanelProps> = ({ settings, 
               <div className="flex items-center gap-2">
                 <input
                   type="color"
-                  value={form[key]}
+                  value={/^#[0-9A-Fa-f]{6}$/.test(form[key]) ? form[key] : '#4A1D51'}
                   onChange={(e) => setForm({ ...form, [key]: e.target.value })}
                   className="w-10 h-9 rounded border border-stone-300 cursor-pointer"
                 />

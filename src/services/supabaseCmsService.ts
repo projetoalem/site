@@ -382,6 +382,12 @@ export async function checkIsRegisteredAdminSupabase(
   email?: string | null
 ): Promise<boolean> {
   const client = getClient();
+
+  const { data: rpcAllowed, error: rpcError } = await client.rpc('is_cms_admin');
+  if (!rpcError && typeof rpcAllowed === 'boolean') {
+    return rpcAllowed;
+  }
+
   const { data: byId, error: idError } = await client
     .from('admins')
     .select('id')

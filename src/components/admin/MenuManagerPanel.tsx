@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { CheckCircle2, Eye, EyeOff, Plus, Save, Trash2, X } from 'lucide-react';
+import { AlertCircle, CheckCircle2, Eye, EyeOff, Plus, Save, Trash2, X } from 'lucide-react';
 import { deleteMenuItem, saveMenuItem } from '../../services/cmsService';
 import { CmsPage, MenuItem, MenuLinkType, MenuLocation } from '../../types/cms';
 
@@ -15,10 +15,12 @@ export const MenuManagerPanel: React.FC<MenuManagerPanelProps> = ({ menus, pages
   const [saving, setSaving] = useState(false);
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
 
   const startNew = (location: MenuLocation) => {
     setIsNew(true);
     setNotice(null);
+    setError(null);
     const sameLoc = menus.filter((m) => m.location === location);
     setEditing({
       id: '',
@@ -36,6 +38,7 @@ export const MenuManagerPanel: React.FC<MenuManagerPanelProps> = ({ menus, pages
   const startEdit = (item: MenuItem) => {
     setIsNew(false);
     setNotice(null);
+    setError(null);
     setEditing({ ...item });
   };
 
@@ -43,23 +46,36 @@ export const MenuManagerPanel: React.FC<MenuManagerPanelProps> = ({ menus, pages
     e.preventDefault();
     if (!editing) return;
     setSaving(true);
+    setError(null);
     try {
       await saveMenuItem(editing, uid, isNew);
       setNotice('Menu atualizado com sucesso.');
       setEditing(null);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Não foi possível salvar o item do menu.');
     } finally {
       setSaving(false);
     }
   };
 
   const handleToggleVisible = async (item: MenuItem) => {
-    await saveMenuItem({ ...item, visible: !item.visible }, uid, false);
+    setError(null);
+    try {
+      await saveMenuItem({ ...item, visible: !item.visible }, uid, false);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Não foi possível atualizar a visibilidade.');
+    }
   };
 
   const handleDelete = async (id: string) => {
-    await deleteMenuItem(id);
-    setConfirmDeleteId(null);
-    setNotice('Item removido do menu.');
+    setError(null);
+    try {
+      await deleteMenuItem(id);
+      setConfirmDeleteId(null);
+      setNotice('Item removido do menu.');
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Não foi possível remover o item.');
+    }
   };
 
   const renderLocationTable = (location: MenuLocation, title: string) => {
@@ -202,6 +218,13 @@ export const MenuManagerPanel: React.FC<MenuManagerPanelProps> = ({ menus, pages
         </div>
       )}
 
+      {error && (
+        <div className="flex items-center gap-2 p-3 bg-rose-50 border border-rose-200 rounded-lg text-xs text-rose-900">
+          <AlertCircle className="w-4 h-4 text-rose-700 shrink-0" />
+          <span>{error}</span>
+        </div>
+      )}
+
       {editing && (
         <form
           onSubmit={handleSave}
@@ -278,9 +301,18 @@ export const MenuManagerPanel: React.FC<MenuManagerPanelProps> = ({ menus, pages
               </label>
               <select
                 value={editing.linkType}
-                onChange={(e) =>
-                  setEditing({ ...editing, linkType: e.target.value as MenuLinkType })
-                }
+                onChange={(e) => {
+                  const nextType = e.target.value as MenuLinkType;
+                  const nextTarget =
+                    nextType === 'page'
+                      ? pages.some((p) => p.slug === editing.target)
+                        ? editing.target
+                        : pages[0]?.slug || 'home'
+                      : /^https?:\/\//i.test(editing.target)
+                        ? editing.target
+                        : '';
+                  setEditing({ ...editing, linkType: nextType, target: nextTarget });
+                }}
                 className="w-full px-3 py-2 text-sm border border-stone-300 rounded-lg bg-white"
               >
                 <option value="page">Página Interna do CMS</option>

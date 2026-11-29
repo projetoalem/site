@@ -15,7 +15,6 @@ import {
   DEFAULT_PAGES,
   DEFAULT_SITE_SETTINGS,
 } from './data/defaultAlemDoRecreio';
-import { BOOTSTRAP_ADMIN_EMAIL } from './firebase';
 import { CmsAuthUser, subscribeAuthState } from './services/authService';
 import {
   checkIsRegisteredAdmin,
@@ -67,15 +66,11 @@ function AppContent() {
     const unsubscribe = subscribeAuthState(async (currentUser) => {
       setUser(currentUser);
       if (currentUser && currentUser.emailVerified) {
-        if ((currentUser.email || '').toLowerCase() === BOOTSTRAP_ADMIN_EMAIL.toLowerCase()) {
-          setIsAuthorizedAdmin(true);
-        } else {
-          try {
-            const registered = await checkIsRegisteredAdmin(currentUser.uid, currentUser.email);
-            setIsAuthorizedAdmin(registered);
-          } catch {
-            setIsAuthorizedAdmin(false);
-          }
+        try {
+          const registered = await checkIsRegisteredAdmin(currentUser.uid, currentUser.email);
+          setIsAuthorizedAdmin(registered);
+        } catch {
+          setIsAuthorizedAdmin(false);
         }
       } else {
         setIsAuthorizedAdmin(false);
@@ -127,6 +122,24 @@ function AppContent() {
     }
   }, [settings]);
 
+  useEffect(() => {
+    if (document.activeElement instanceof HTMLElement) {
+      document.activeElement.blur();
+    }
+    const resetScroll = () => {
+      window.scrollTo({ top: 0, left: 0, behavior: 'auto' });
+      document.documentElement.scrollTop = 0;
+      document.body.scrollTop = 0;
+    };
+    resetScroll();
+    const rafId = requestAnimationFrame(resetScroll);
+    const timerId = window.setTimeout(resetScroll, 60);
+    return () => {
+      cancelAnimationFrame(rafId);
+      window.clearTimeout(timerId);
+    };
+  }, [activeSlug, viewMode]);
+
   const activeMenus = hasDbMenus ? dbMenus : DEFAULT_MENUS;
   const activePages = hasDbPages ? dbPages : DEFAULT_PAGES;
 
@@ -136,13 +149,11 @@ function AppContent() {
     setActiveSlug(clean);
     const nextUrl = clean === 'home' ? '/' : `/${clean}`;
     window.history.pushState({}, '', nextUrl);
-    window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
   const openAdmin = () => {
     setViewMode('admin');
     window.history.pushState({}, '', '/admin');
-    window.scrollTo({ top: 0 });
   };
 
   if (viewMode === 'admin') {
@@ -171,7 +182,6 @@ function AppContent() {
         menus={activeMenus}
         activeSlug={currentPage?.slug || 'home'}
         onNavigatePage={navigateToPage}
-        onOpenAdmin={openAdmin}
       />
 
       <main className="flex-1">

@@ -26,10 +26,12 @@ export const PublicFooter: React.FC<PublicFooterProps> = ({
 
   const handleLinkClick = (item: MenuItem) => {
     if (item.linkType === 'external') {
-      window.open(item.target, item.openInNewTab ? '_blank' : '_self', 'noopener,noreferrer');
+      const targetUrl = item.target.trim();
+      if (/^https?:\/\//i.test(targetUrl)) {
+        window.open(targetUrl, item.openInNewTab ? '_blank' : '_self', 'noopener,noreferrer');
+      }
     } else {
       onNavigatePage(item.target.replace(/^\//, '') || 'home');
-      window.scrollTo({ top: 0, behavior: 'smooth' });
     }
   };
 
@@ -118,9 +120,9 @@ export const PublicFooter: React.FC<PublicFooterProps> = ({
           <button
             type="button"
             onClick={onOpenAdmin}
-            className="font-medium text-stone-600 hover:text-stone-900 underline-offset-4 hover:underline"
+            className="text-[11px] text-stone-400 hover:text-stone-600 transition-colors"
           >
-            Área Administrativa (CMS)
+            Área Administrativa
           </button>
         </div>
       </div>

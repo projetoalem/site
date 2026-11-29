@@ -72,14 +72,34 @@ create table if not exists public.admins (
   id text primary key check (id ~ '^[a-zA-Z0-9_-]{1,128}$'),
   email text not null check (char_length(email) between 5 and 120),
   name text not null check (char_length(name) between 1 and 100),
-  role text not null default 'editor' check (role in ('admin', 'editor')),
+  role text not null default 'editor',
   added_by text not null default '' check (char_length(added_by) <= 128),
   created_at timestamptz not null default now()
 );
 
+alter table public.admins drop constraint if exists admins_role_check;
+alter table public.admins add constraint admins_role_check check (lower(role) in ('admin', 'editor'));
+
+create or replace function public.normalize_admin_row()
+returns trigger
+language plpgsql
+set search_path = public
+as $$
+begin
+  new.email := lower(trim(new.email));
+  new.role := lower(trim(new.role));
+  return new;
+end;
+$$;
+
+drop trigger if exists trg_normalize_admin_row on public.admins;
+create trigger trg_normalize_admin_row
+  before insert or update on public.admins
+  for each row execute function public.normalize_admin_row();
+
 create unique index if not exists admins_email_lower_idx on public.admins (lower(email));
 
--- 2. Função de verificação de administrador (e-mail confirmado + lista admins ou titular)
+-- 2. Função de verificação de administrador 100% controlada pela tabela public.admins
 create or replace function public.is_cms_admin()
 returns boolean
 language sql
@@ -90,19 +110,15 @@ as $$
   select exists (
     select 1
     from auth.users u
+    join public.admins a
+      on a.id = u.id::text
+      or lower(a.email) = lower(coalesce(u.email, ''))
     where u.id = auth.uid()
       and u.email_confirmed_at is not null
-      and (
-        lower(coalesce(u.email, '')) = 'hugoderllyarly@gmail.com'
-        or exists (
-          select 1
-          from public.admins a
-          where a.id = auth.uid()::text
-             or lower(a.email) = lower(coalesce(u.email, ''))
-        )
-      )
   );
 $$;
+
+grant execute on function public.is_cms_admin() to authenticated;
 
 -- 3. Ativar Row Level Security (RLS) em todas as tabelas
 alter table public.site_settings enable row level security;
@@ -220,8 +236,7 @@ create policy "cms_images_admin_delete"
   on storage.objects for delete
   using (bucket_id = 'cms-images' and public.is_cms_admin());
 
--- 5. Opcional: Se estiver criando um NOVO site para outro responsável,
--- descomente e troque o e-mail abaixo para torná-lo administrador titular:
--- insert into public.admins (id, email, name, role, added_by)
--- values ('owner-1', 'novo-admin@seusite.com', 'Administrador Titular', 'admin', 'bootstrap')
--- on conflict (id) do nothing;
+-- 5. Administrador inicial cadastrado no banco (edite o e-mail abaixo ou adicione outros na tabela public.admins)
+insert into public.admins (id, email, name, role, added_by)
+values ('admin-principal', 'hugoderllyarly@gmail.com', 'Administrador Principal', 'admin', 'sql-setup')
+on conflict (id) do nothing;

@@ -17,9 +17,7 @@ import {
 import {
   CmsAuthUser,
   signInWithEmailPassword,
-  signInWithGoogle,
   signOutCms,
-  signUpWithEmailPassword,
 } from '../../services/authService';
 import {
   seedAlemDoRecreioDefaults,
@@ -28,7 +26,7 @@ import {
   subscribeAdmins,
   subscribeContactMessages,
 } from '../../services/cmsService';
-import { isSupabaseConfigured } from '../../supabase';
+import { isSupabaseConfigured, supabaseConfigError } from '../../supabase';
 import {
   AdminUser,
   CmsPage,
@@ -83,8 +81,6 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   const [messages, setMessages] = useState<ContactMessage[]>([]);
   const [admins, setAdmins] = useState<AdminUser[]>([]);
   const [authError, setAuthError] = useState<string | null>(null);
-  const [authNotice, setAuthNotice] = useState<string | null>(null);
-  const [authMode, setAuthMode] = useState<'login' | 'signup'>('login');
   const [loginEmail, setLoginEmail] = useState('');
   const [loginPassword, setLoginPassword] = useState('');
   const [authSubmitting, setAuthSubmitting] = useState(false);
@@ -107,35 +103,12 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
     };
   }, [authReady, user, isAuthorizedAdmin]);
 
-  const handleGoogleLogin = async () => {
-    setAuthError(null);
-    setAuthNotice(null);
-    try {
-      await signInWithGoogle();
-    } catch (err) {
-      setAuthError(
-        err instanceof Error ? err.message : 'Não foi possível concluir o login com Google.'
-      );
-    }
-  };
-
   const handleEmailAuthSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setAuthError(null);
-    setAuthNotice(null);
     setAuthSubmitting(true);
     try {
-      if (authMode === 'login') {
-        await signInWithEmailPassword(loginEmail, loginPassword);
-      } else {
-        const res = await signUpWithEmailPassword(loginEmail, loginPassword);
-        if (res.needsEmailConfirmation) {
-          setAuthNotice(
-            'Cadastro criado! Confirme seu e-mail no link enviado (ou confirme o usuário no painel do Supabase) e depois faça login.'
-          );
-          setAuthMode('login');
-        }
-      }
+      await signInWithEmailPassword(loginEmail, loginPassword);
     } catch (err) {
       setAuthError(
         err instanceof Error ? err.message : 'Não foi possível concluir a autenticação.'
@@ -206,11 +179,26 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
               Painel CMS · {settings.siteName}
             </h1>
             <p className="text-sm text-stone-600 leading-relaxed">
-              {isSupabaseConfigured
-                ? 'Entre com seu e-mail e senha autorizados para gerenciar páginas, blocos, menus e identidade visual.'
-                : 'Entre com sua conta Google autorizada para gerenciar páginas, blocos, menus e identidade visual.'}
+              Entre com um e-mail e senha de administrador cadastrado no banco de dados para gerenciar páginas, blocos, menus e identidade visual.
             </p>
           </div>
+
+          {!isSupabaseConfigured && (
+            <div className="p-3.5 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-900 space-y-1">
+              <p className="font-semibold">Banco Supabase ainda não conectado</p>
+              <p>
+                {supabaseConfigError
+                  ? supabaseConfigError
+                  : (
+                    <>
+                      Configure <code className="font-mono">VITE_SUPABASE_URL</code> e{' '}
+                      <code className="font-mono">VITE_SUPABASE_ANON_KEY</code> no Netlify (ou{' '}
+                      <code className="font-mono">.env</code>) e execute <code className="font-mono">supabase/schema.sql</code>.
+                    </>
+                  )}
+              </p>
+            </div>
+          )}
 
           {authError && (
             <div className="p-3 rounded-lg bg-rose-50 border border-rose-200 text-xs text-rose-800">
@@ -218,103 +206,59 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
             </div>
           )}
 
-          {authNotice && (
-            <div className="p-3 rounded-lg bg-emerald-50 border border-emerald-200 text-xs text-emerald-900">
-              {authNotice}
-            </div>
-          )}
-
-          {isSupabaseConfigured ? (
-            <div className="space-y-4">
-              <form onSubmit={handleEmailAuthSubmit} className="space-y-3">
-                <div>
-                  <label className="block text-xs font-medium text-stone-700 mb-1">
-                    E-mail do Administrador
-                  </label>
-                  <input
-                    type="email"
-                    required
-                    value={loginEmail}
-                    onChange={(e) => setLoginEmail(e.target.value)}
-                    placeholder="seuemail@exemplo.com"
-                    className="w-full px-3.5 py-2.5 text-sm border border-stone-300 rounded-xl"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-medium text-stone-700 mb-1">
-                    Senha
-                  </label>
-                  <input
-                    type="password"
-                    required
-                    minLength={6}
-                    value={loginPassword}
-                    onChange={(e) => setLoginPassword(e.target.value)}
-                    placeholder="Mínimo de 6 caracteres"
-                    className="w-full px-3.5 py-2.5 text-sm border border-stone-300 rounded-xl"
-                  />
-                </div>
-                <button
-                  type="submit"
-                  disabled={authSubmitting}
-                  className="w-full inline-flex items-center justify-center gap-2 px-5 py-3 text-sm font-semibold text-white rounded-xl hover:opacity-90 transition-opacity disabled:opacity-50"
-                  style={{ backgroundColor: settings.primaryColor }}
-                >
-                  <LogIn className="w-4 h-4" />
-                  {authSubmitting
-                    ? 'Aguarde...'
-                    : authMode === 'login'
-                      ? 'Entrar no Painel'
-                      : 'Criar Acesso'}
-                </button>
-              </form>
-
-              <div className="flex items-center justify-between text-xs text-stone-500 pt-1">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setAuthMode(authMode === 'login' ? 'signup' : 'login');
-                    setAuthError(null);
-                    setAuthNotice(null);
-                  }}
-                  className="underline hover:text-stone-900"
-                >
-                  {authMode === 'login'
-                    ? 'Primeiro acesso? Criar senha'
-                    : 'Já tenho conta — fazer login'}
-                </button>
+          <div className="space-y-4">
+            <form onSubmit={handleEmailAuthSubmit} className="space-y-3">
+              <div>
+                <label className="block text-xs font-medium text-stone-700 mb-1">
+                  E-mail do Administrador
+                </label>
+                <input
+                  type="email"
+                  required
+                  value={loginEmail}
+                  onChange={(e) => setLoginEmail(e.target.value)}
+                  placeholder="admin@seusite.com"
+                  className="w-full px-3.5 py-2.5 text-sm border border-stone-300 rounded-xl"
+                />
               </div>
-
+              <div>
+                <label className="block text-xs font-medium text-stone-700 mb-1">
+                  Senha
+                </label>
+                <input
+                  type="password"
+                  required
+                  minLength={6}
+                  value={loginPassword}
+                  onChange={(e) => setLoginPassword(e.target.value)}
+                  placeholder="Sua senha"
+                  className="w-full px-3.5 py-2.5 text-sm border border-stone-300 rounded-xl"
+                />
+              </div>
               <button
-                type="button"
-                onClick={onBackToSite}
-                className="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 text-xs font-medium text-stone-700 border border-stone-200 rounded-xl hover:bg-stone-50"
-              >
-                <ArrowLeft className="w-4 h-4" />
-                Voltar ao Site Público
-              </button>
-            </div>
-          ) : (
-            <div className="space-y-3">
-              <button
-                type="button"
-                onClick={handleGoogleLogin}
-                className="w-full inline-flex items-center justify-center gap-2.5 px-5 py-3 text-sm font-semibold text-white rounded-xl hover:opacity-90 transition-opacity"
+                type="submit"
+                disabled={authSubmitting || !isSupabaseConfigured}
+                className="w-full inline-flex items-center justify-center gap-2 px-5 py-3 text-sm font-semibold text-white rounded-xl hover:opacity-90 transition-opacity disabled:opacity-50"
                 style={{ backgroundColor: settings.primaryColor }}
               >
                 <LogIn className="w-4 h-4" />
-                Entrar com Google
+                {authSubmitting ? 'Entrando...' : 'Entrar no Painel'}
               </button>
-              <button
-                type="button"
-                onClick={onBackToSite}
-                className="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 text-xs font-medium text-stone-700 border border-stone-200 rounded-xl hover:bg-stone-50"
-              >
-                <ArrowLeft className="w-4 h-4" />
-                Voltar ao Site Público
-              </button>
-            </div>
-          )}
+            </form>
+
+            <p className="text-[11px] text-stone-500 leading-relaxed">
+              Acesso restrito a administradores cadastrados diretamente no banco de dados (Supabase Authentication + tabela <code className="font-mono">admins</code>).
+            </p>
+
+            <button
+              type="button"
+              onClick={onBackToSite}
+              className="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 text-xs font-medium text-stone-700 border border-stone-200 rounded-xl hover:bg-stone-50"
+            >
+              <ArrowLeft className="w-4 h-4" />
+              Voltar ao Site Público
+            </button>
+          </div>
         </div>
       </div>
     );
@@ -577,7 +521,9 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
 
           {activeTab === 'messages' && <MessagesPanel messages={messages} />}
 
-          {activeTab === 'admins' && <AdminsPanel admins={admins} currentUid={user.uid} />}
+          {activeTab === 'admins' && (
+            <AdminsPanel admins={admins} currentUid={user.uid} currentEmail={user.email} />
+          )}
         </main>
       </div>
     </div>
