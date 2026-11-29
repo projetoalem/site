@@ -65,17 +65,32 @@ export type BlockType =
   | 'cards_grid'
   | 'rich_text'
   | 'gallery'
+  | 'logo_strip'
   | 'video_embed'
   | 'html_embed'
   | 'cta_banner'
   | 'contact_section';
 
+export type TextAlignKey = 'left' | 'center' | 'right' | 'justify';
+
+export type ColorOverrideKey =
+  | 'auto'
+  | 'purple'
+  | 'magenta'
+  | 'orange'
+  | 'teal'
+  | 'cream'
+  | 'white'
+  | 'dark';
+
 export interface PageBlockSubItem {
   title: string;
   description: string;
+  descriptionAlign?: TextAlignKey;
   meta: string;
   imageUrl: string;
   fullText?: string;
+  fullTextAlign?: TextAlignKey;
   linkUrl?: string;
   linkLabel?: string;
 }
@@ -83,19 +98,25 @@ export interface PageBlockSubItem {
 export interface PageBlock {
   id: string;
   type: BlockType;
+  hidden?: boolean;
   heading: string;
   subheading: string;
   body: string;
+  bodyAlign?: TextAlignKey;
   background?: BlockBackgroundKey;
   cardBackground?: CardBackgroundKey;
   cardTransparency?: number;
   accent: BrandAccentKey;
+  kickerColorKey?: ColorOverrideKey;
+  barColorKey?: ColorOverrideKey;
+  buttonColorKey?: ColorOverrideKey;
   ctaLabel: string;
   ctaUrl: string;
   imageUrl?: string;
   videoUrl?: string;
   columns?: 2 | 3 | 4 | 5 | 6;
   imageFit?: 'cover' | 'contain';
+  logoSize?: 'sm' | 'md' | 'lg' | 'xl';
   items: PageBlockSubItem[];
 }
 
@@ -141,6 +162,7 @@ export const BLOCK_TYPE_LABELS: Record<BlockType, string> = {
   cards_grid: 'Cartões com Foto & Leitura',
   rich_text: 'Texto Editorial',
   gallery: 'Galeria de Fotos',
+  logo_strip: 'Faixa de Logos / Parceiros',
   video_embed: 'Vídeo (YouTube / Vimeo)',
   html_embed: 'HTML / Embed Externo',
   cta_banner: 'Banner de Chamada (CTA)',

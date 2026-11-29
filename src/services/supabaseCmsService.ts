@@ -10,6 +10,7 @@ import {
   BLUEPRINT_LIMITS,
   CardBackgroundKey,
   CmsPage,
+  ColorOverrideKey,
   ContactMessage,
   ContactMessageStatus,
   MenuItem,
@@ -17,6 +18,7 @@ import {
   sanitizeId,
   sanitizeSlug,
   SiteSettings,
+  TextAlignKey,
 } from '../types/cms';
 
 type TableName = 'site_settings' | 'menus' | 'pages' | 'contact_messages' | 'admins';
@@ -42,6 +44,24 @@ const VALID_CARD_BACKGROUNDS: ReadonlySet<CardBackgroundKey> = new Set([
   'teal',
 ]);
 
+const VALID_TEXT_ALIGNS: ReadonlySet<TextAlignKey> = new Set([
+  'left',
+  'center',
+  'right',
+  'justify',
+]);
+
+const VALID_COLOR_OVERRIDES: ReadonlySet<ColorOverrideKey> = new Set([
+  'auto',
+  'purple',
+  'magenta',
+  'orange',
+  'teal',
+  'cream',
+  'white',
+  'dark',
+]);
+
 function clampString(val: string | undefined | null, max: number, fallback = ''): string {
   const s = typeof val === 'string' ? val.trim() : fallback;
   return s.slice(0, max);
@@ -56,9 +76,13 @@ function sanitizeBlocks(blocks: PageBlock[]): PageBlock[] {
   return (blocks || []).slice(0, BLUEPRINT_LIMITS.blocksMax).map((block, index) => ({
     id: clampString(block.id || `block-${index + 1}`, 64, `block-${index + 1}`),
     type: block.type,
+    ...(block.hidden ? { hidden: true } : {}),
     heading: clampString(block.heading, 160),
     subheading: clampString(block.subheading, 160),
     body: clampString(block.body, 12000),
+    ...(block.bodyAlign && VALID_TEXT_ALIGNS.has(block.bodyAlign)
+      ? { bodyAlign: block.bodyAlign }
+      : {}),
     ...(block.background && VALID_BACKGROUNDS.has(block.background)
       ? { background: block.background }
       : {}),
@@ -71,6 +95,21 @@ function sanitizeBlocks(blocks: PageBlock[]): PageBlock[] {
         }
       : {}),
     accent: block.accent || 'purple',
+    ...(block.kickerColorKey &&
+    block.kickerColorKey !== 'auto' &&
+    VALID_COLOR_OVERRIDES.has(block.kickerColorKey)
+      ? { kickerColorKey: block.kickerColorKey }
+      : {}),
+    ...(block.barColorKey &&
+    block.barColorKey !== 'auto' &&
+    VALID_COLOR_OVERRIDES.has(block.barColorKey)
+      ? { barColorKey: block.barColorKey }
+      : {}),
+    ...(block.buttonColorKey &&
+    block.buttonColorKey !== 'auto' &&
+    VALID_COLOR_OVERRIDES.has(block.buttonColorKey)
+      ? { buttonColorKey: block.buttonColorKey }
+      : {}),
     ctaLabel: clampString(block.ctaLabel, 60),
     ctaUrl: clampString(block.ctaUrl, 200),
     imageUrl: clampString(block.imageUrl, BLUEPRINT_LIMITS.urlMax),
@@ -82,19 +121,33 @@ function sanitizeBlocks(blocks: PageBlock[]): PageBlock[] {
       block.columns === 5 ||
       block.columns === 6
         ? block.columns
-        : block.type === 'pillars'
+        : block.type === 'pillars' || block.type === 'logo_strip'
           ? 4
           : 3,
     imageFit: block.imageFit === 'contain' ? 'contain' : 'cover',
-    items: (block.items || []).slice(0, 18).map((item) => ({
-      title: clampString(item.title, 120),
-      description: clampString(item.description, 400),
-      meta: clampString(item.meta, 80),
-      imageUrl: clampString(item.imageUrl, 500),
-      fullText: clampString(item.fullText, 4000),
-      linkUrl: clampString(item.linkUrl, 300),
-      linkLabel: clampString(item.linkLabel, 60),
-    })),
+    ...(block.logoSize === 'sm' ||
+    block.logoSize === 'md' ||
+    block.logoSize === 'lg' ||
+    block.logoSize === 'xl'
+      ? { logoSize: block.logoSize }
+      : {}),
+    items: (block.items || [])
+      .slice(0, block.type === 'logo_strip' ? 24 : 18)
+      .map((item) => ({
+        title: clampString(item.title, 120),
+        description: clampString(item.description, 400),
+        ...(item.descriptionAlign && VALID_TEXT_ALIGNS.has(item.descriptionAlign)
+          ? { descriptionAlign: item.descriptionAlign }
+          : {}),
+        meta: clampString(item.meta, 80),
+        imageUrl: clampString(item.imageUrl, 500),
+        fullText: clampString(item.fullText, 4000),
+        ...(item.fullTextAlign && VALID_TEXT_ALIGNS.has(item.fullTextAlign)
+          ? { fullTextAlign: item.fullTextAlign }
+          : {}),
+        linkUrl: clampString(item.linkUrl, 300),
+        linkLabel: clampString(item.linkLabel, 60),
+      })),
   }));
 }
 

@@ -1,10 +1,22 @@
 import React, { useRef } from 'react';
-import { Bold, Italic, Link2, Underline } from 'lucide-react';
+import {
+  AlignCenter,
+  AlignJustify,
+  AlignLeft,
+  AlignRight,
+  Bold,
+  Italic,
+  Link2,
+  Underline,
+} from 'lucide-react';
+import { TextAlignKey } from '../../types/cms';
 
 interface RichTextEditorFieldProps {
   label?: string;
   value: string;
   onChange: (next: string) => void;
+  textAlign?: TextAlignKey;
+  onTextAlignChange?: (align: TextAlignKey) => void;
   rows?: number;
   maxLength?: number;
   placeholder?: string;
@@ -12,10 +24,30 @@ interface RichTextEditorFieldProps {
   showLegend?: boolean;
 }
 
+const ALIGN_OPTIONS: Array<{
+  key: TextAlignKey;
+  title: string;
+  Icon: React.FC<{ className?: string }>;
+}> = [
+  { key: 'left', title: 'Alinhar à esquerda', Icon: AlignLeft },
+  { key: 'center', title: 'Centralizado', Icon: AlignCenter },
+  { key: 'right', title: 'Alinhar à direita', Icon: AlignRight },
+  { key: 'justify', title: 'Justificado', Icon: AlignJustify },
+];
+
+const ALIGN_TEXTAREA_CLASS: Record<TextAlignKey, string> = {
+  left: 'text-left',
+  center: 'text-center',
+  right: 'text-right',
+  justify: 'text-justify',
+};
+
 export const RichTextEditorField: React.FC<RichTextEditorFieldProps> = ({
   label,
   value,
   onChange,
+  textAlign = 'left',
+  onTextAlignChange,
   rows = 3,
   maxLength = 4000,
   placeholder,
@@ -58,45 +90,76 @@ export const RichTextEditorField: React.FC<RichTextEditorFieldProps> = ({
         ) : (
           <span />
         )}
-        <div
-          className="inline-flex items-center gap-1 bg-stone-100 border border-stone-200 rounded-md p-0.5"
-          role="toolbar"
-          aria-label="Formatação de texto"
-        >
-          <button
-            type="button"
-            onClick={() => applyWrap('**', '**', 'negrito')}
-            title="Negrito (**texto**)"
-            className="inline-flex items-center gap-1 px-2 py-1 text-[11px] font-semibold text-stone-700 hover:bg-white hover:text-stone-900 rounded"
+        <div className="flex flex-wrap items-center gap-1.5">
+          {onTextAlignChange && (
+            <div
+              className="inline-flex items-center gap-0.5 bg-stone-100 border border-stone-200 rounded-md p-0.5"
+              role="group"
+              aria-label="Alinhamento do texto"
+            >
+              {ALIGN_OPTIONS.map(({ key, title, Icon }) => {
+                const active = textAlign === key;
+                return (
+                  <button
+                    key={key}
+                    type="button"
+                    onClick={() => onTextAlignChange(key)}
+                    title={title}
+                    aria-label={title}
+                    aria-pressed={active}
+                    className={`p-1 rounded transition-colors ${
+                      active
+                        ? 'bg-white text-stone-900 shadow-xs'
+                        : 'text-stone-600 hover:bg-white/70 hover:text-stone-900'
+                    }`}
+                  >
+                    <Icon className="w-3.5 h-3.5" />
+                  </button>
+                );
+              })}
+            </div>
+          )}
+
+          <div
+            className="inline-flex items-center gap-1 bg-stone-100 border border-stone-200 rounded-md p-0.5"
+            role="toolbar"
+            aria-label="Formatação de texto"
           >
-            <Bold className="w-3 h-3" />
-            <span>Negrito</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => applyWrap('*', '*', 'itálico')}
-            title="Itálico (*texto*)"
-            className="inline-flex items-center gap-1 px-2 py-1 text-[11px] font-medium text-stone-700 hover:bg-white hover:text-stone-900 rounded"
-          >
-            <Italic className="w-3 h-3" />
-          </button>
-          <button
-            type="button"
-            onClick={() => applyWrap('<u>', '</u>', 'sublinhado')}
-            title="Sublinhado (<u>texto</u>)"
-            className="inline-flex items-center gap-1 px-2 py-1 text-[11px] font-medium text-stone-700 hover:bg-white hover:text-stone-900 rounded"
-          >
-            <Underline className="w-3 h-3" />
-          </button>
-          <button
-            type="button"
-            onClick={() => applyWrap('<a href="https://">', '</a>', 'texto do link')}
-            title="Inserir link (<a href=&quot;https://...&quot;>texto</a>)"
-            className="inline-flex items-center gap-1 px-2 py-1 text-[11px] font-medium text-stone-700 hover:bg-white hover:text-stone-900 rounded"
-          >
-            <Link2 className="w-3 h-3" />
-            <span>Link</span>
-          </button>
+            <button
+              type="button"
+              onClick={() => applyWrap('**', '**', 'negrito')}
+              title="Negrito (**texto**)"
+              className="inline-flex items-center gap-1 px-2 py-1 text-[11px] font-semibold text-stone-700 hover:bg-white hover:text-stone-900 rounded"
+            >
+              <Bold className="w-3 h-3" />
+              <span>Negrito</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => applyWrap('*', '*', 'itálico')}
+              title="Itálico (*texto*)"
+              className="inline-flex items-center gap-1 px-2 py-1 text-[11px] font-medium text-stone-700 hover:bg-white hover:text-stone-900 rounded"
+            >
+              <Italic className="w-3 h-3" />
+            </button>
+            <button
+              type="button"
+              onClick={() => applyWrap('<u>', '</u>', 'sublinhado')}
+              title="Sublinhado (<u>texto</u>)"
+              className="inline-flex items-center gap-1 px-2 py-1 text-[11px] font-medium text-stone-700 hover:bg-white hover:text-stone-900 rounded"
+            >
+              <Underline className="w-3 h-3" />
+            </button>
+            <button
+              type="button"
+              onClick={() => applyWrap('<a href="https://">', '</a>', 'texto do link')}
+              title="Inserir link (<a href=&quot;https://...&quot;>texto</a>)"
+              className="inline-flex items-center gap-1 px-2 py-1 text-[11px] font-medium text-stone-700 hover:bg-white hover:text-stone-900 rounded"
+            >
+              <Link2 className="w-3 h-3" />
+              <span>Link</span>
+            </button>
+          </div>
         </div>
       </div>
 
@@ -107,7 +170,7 @@ export const RichTextEditorField: React.FC<RichTextEditorFieldProps> = ({
         value={value}
         placeholder={placeholder}
         onChange={(e) => onChange(e.target.value)}
-        className={className}
+        className={`${className} ${ALIGN_TEXTAREA_CLASS[textAlign]}`}
       />
 
       {showLegend && (

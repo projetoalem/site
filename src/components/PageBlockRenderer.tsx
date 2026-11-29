@@ -17,10 +17,12 @@ import {
   BrandAccentKey,
   CardBackgroundKey,
   CmsPage,
+  ColorOverrideKey,
   PageBlock,
   PageBlockSubItem,
   resolveBlockBackgroundKey,
   SiteSettings,
+  TextAlignKey,
 } from '../types/cms';
 import {
   formatInlineRichText,
@@ -96,6 +98,28 @@ function getContrastText(bgHex: string): string {
   return getRelativeLuminance(bgHex) > 0.38 ? '#1C1917' : '#FFFFFF';
 }
 
+function getTextAlignClass(align?: TextAlignKey): string {
+  if (align === 'center') return 'text-center';
+  if (align === 'right') return 'text-right';
+  if (align === 'justify') return 'text-justify';
+  return 'text-left';
+}
+
+function resolveOverrideHex(
+  key: ColorOverrideKey | undefined,
+  settings: SiteSettings
+): string | null {
+  if (!key || key === 'auto') return null;
+  if (key === 'purple') return settings.primaryColor;
+  if (key === 'magenta') return settings.secondaryColor;
+  if (key === 'orange') return settings.accentColor;
+  if (key === 'teal') return settings.tealColor;
+  if (key === 'cream') return settings.creamColor;
+  if (key === 'white') return '#FFFFFF';
+  if (key === 'dark') return '#1C1917';
+  return null;
+}
+
 function getBlockTheme(block: PageBlock, settings: SiteSettings): BlockTheme {
   const bgKey = resolveBlockBackgroundKey(block);
   const accentKey: BrandAccentKey = block.accent || 'purple';
@@ -135,24 +159,28 @@ function getBlockTheme(block: PageBlock, settings: SiteSettings): BlockTheme {
   const accentRaw = accentMap[accentKey] || settings.primaryColor;
   const sameColor = (bgKey as string) === (accentKey as string);
 
-  const barColor = sameColor
+  const autoBarColor = sameColor
     ? isDarkBg
       ? settings.creamColor
       : settings.primaryColor
     : accentKey === 'cream' && !isDarkBg
       ? settings.accentColor
       : accentRaw;
+  const barColor = resolveOverrideHex(block.barColorKey, settings) || autoBarColor;
 
-  let kickerColor: string;
+  let autoKickerColor: string;
   if (isDarkBg) {
-    kickerColor = getRelativeLuminance(accentRaw) > 0.38 ? accentRaw : settings.creamColor;
+    autoKickerColor =
+      !sameColor && getRelativeLuminance(accentRaw) > 0.18 ? accentRaw : settings.creamColor;
   } else if (accentKey === 'cream') {
-    kickerColor = settings.primaryColor;
+    autoKickerColor = settings.primaryColor;
   } else if (bgKey === 'orange' && accentKey === 'orange') {
-    kickerColor = '#1C1917';
+    autoKickerColor = '#1C1917';
   } else {
-    kickerColor = getRelativeLuminance(accentRaw) > 0.34 ? darkenHex(accentRaw, 0.56) : accentRaw;
+    autoKickerColor =
+      getRelativeLuminance(accentRaw) > 0.34 ? darkenHex(accentRaw, 0.78) : accentRaw;
   }
+  const kickerColor = resolveOverrideHex(block.kickerColorKey, settings) || autoKickerColor;
 
   const cardAccentColor =
     accentKey === 'cream'
@@ -161,15 +189,12 @@ function getBlockTheme(block: PageBlock, settings: SiteSettings): BlockTheme {
         ? darkenHex(accentRaw, 0.72)
         : accentRaw;
 
-  const buttonBg = accentRaw;
+  const buttonBg = resolveOverrideHex(block.buttonColorKey, settings) || accentRaw;
   const buttonText = getContrastText(buttonBg);
-  const buttonBorderClass = sameColor
-    ? isDarkBg
-      ? 'border border-white/45'
-      : 'border border-stone-900/25'
-    : accentKey === 'cream' && !isDarkBg
-      ? 'border border-stone-300'
-      : '';
+  const buttonSameAsBg = buttonBg.toLowerCase() === solidBgHex.toLowerCase();
+  const buttonBorderClass = buttonSameAsBg
+    ? 'border border-black/25 shadow-xs'
+    : 'border border-black/15';
 
   return {
     bgKey,
@@ -180,7 +205,7 @@ function getBlockTheme(block: PageBlock, settings: SiteSettings): BlockTheme {
     bodyClass: isDarkBg ? 'text-white/90' : 'text-stone-600',
     proseClass: isDarkBg ? 'text-white/90' : 'text-stone-700',
     mutedClass: isDarkBg ? 'text-white/75' : 'text-stone-500',
-    borderClass: isDarkBg ? 'border-white/20' : 'border-stone-200',
+    borderClass: isDarkBg ? 'border-black/20' : 'border-stone-900/12',
     barColor,
     kickerColor,
     accentRaw,
@@ -218,15 +243,8 @@ function getCardTheme(block: PageBlock, settings: SiteSettings, sectionIsDark = 
     bgHex,
     isDark,
     surfaceClass: '',
-    borderClass:
-      cardTransparency > 0
-        ? isDark
-          ? 'border-white/25'
-          : 'border-stone-900/12'
-        : isDark
-          ? 'border-white/20'
-          : 'border-stone-200',
-    dividerClass: isDark ? 'border-white/15' : 'border-stone-100',
+    borderClass: cardTransparency >= 100 ? 'border-transparent' : 'border-stone-900/15',
+    dividerClass: isDark ? 'border-black/20' : 'border-stone-900/10',
     titleClass: isDark ? 'text-white' : 'text-stone-900',
     bodyClass: isDark ? 'text-white/90' : 'text-stone-600',
     metaClass: isDark ? 'text-white/75' : 'text-stone-500',
@@ -248,12 +266,14 @@ export const PageBlockRenderer: React.FC<PageBlockRendererProps> = ({
     }
   };
 
-  if (!page.blocks || page.blocks.length === 0) {
+  const visibleBlocks = (page.blocks || []).filter((b) => !b.hidden);
+
+  if (visibleBlocks.length === 0) {
     return (
       <section className="max-w-4xl mx-auto px-6 py-20 text-center space-y-4">
         <h1 className="text-3xl font-bold text-stone-900">{page.title}</h1>
         <p className="text-stone-600">
-          Esta página ainda não possui blocos de conteúdo configurados no CMS.
+          Esta página ainda não possui blocos visíveis configurados no CMS.
         </p>
       </section>
     );
@@ -261,7 +281,7 @@ export const PageBlockRenderer: React.FC<PageBlockRendererProps> = ({
 
   return (
     <div className="space-y-0">
-      {page.blocks.map((block) => (
+      {visibleBlocks.map((block) => (
         <SingleBlock
           key={block.id}
           block={block}
@@ -307,7 +327,8 @@ const SingleBlock: React.FC<SingleBlockProps> = ({
     return sanitizeCustomHtml(block.body || '');
   }, [block.type, block.body]);
 
-  const sectionClass = 'border-b border-stone-200';
+  const sectionClass = 'border-b border-stone-900/12';
+  const bodyAlignClass = getTextAlignClass(block.bodyAlign);
 
   if (block.type === 'hero') {
     const heroImage = (block.imageUrl || '').trim();
@@ -345,7 +366,9 @@ const SingleBlock: React.FC<SingleBlockProps> = ({
             </h1>
             {block.body && (
               <p
-                className={`text-base sm:text-lg leading-relaxed max-w-2xl [&_a]:underline [&_a]:font-medium [&_a]:underline-offset-2 ${theme.bodyClass}`}
+                className={`text-base sm:text-lg leading-relaxed ${
+                  block.bodyAlign && block.bodyAlign !== 'left' ? 'w-full' : 'max-w-2xl'
+                } [&_a]:underline [&_a]:font-medium [&_a]:underline-offset-2 ${theme.bodyClass} ${bodyAlignClass}`}
                 dangerouslySetInnerHTML={{ __html: formatInlineRichText(block.body) }}
               />
             )}
@@ -409,7 +432,7 @@ const SingleBlock: React.FC<SingleBlockProps> = ({
             </h2>
             {block.body && (
               <p
-                className={`leading-relaxed [&_a]:underline [&_a]:font-medium [&_a]:underline-offset-2 ${theme.bodyClass}`}
+                className={`leading-relaxed [&_a]:underline [&_a]:font-medium [&_a]:underline-offset-2 ${theme.bodyClass} ${bodyAlignClass}`}
                 dangerouslySetInnerHTML={{ __html: formatInlineRichText(block.body) }}
               />
             )}
@@ -457,7 +480,7 @@ const SingleBlock: React.FC<SingleBlockProps> = ({
                     />
                     <h3 className={`text-lg font-semibold ${cardTheme.titleClass}`}>{item.title}</h3>
                     <p
-                      className={`text-sm leading-relaxed [&_a]:underline [&_a]:font-medium ${cardTheme.bodyClass}`}
+                      className={`text-sm leading-relaxed [&_a]:underline [&_a]:font-medium ${cardTheme.bodyClass} ${getTextAlignClass(item.descriptionAlign)}`}
                       dangerouslySetInnerHTML={{ __html: formatInlineRichText(item.description) }}
                     />
                   </div>
@@ -563,7 +586,7 @@ const SingleBlock: React.FC<SingleBlockProps> = ({
               </h2>
               {block.body && (
                 <p
-                  className={`leading-relaxed [&_a]:underline [&_a]:font-medium [&_a]:underline-offset-2 ${theme.bodyClass}`}
+                  className={`leading-relaxed [&_a]:underline [&_a]:font-medium [&_a]:underline-offset-2 ${theme.bodyClass} ${bodyAlignClass}`}
                   dangerouslySetInnerHTML={{ __html: formatInlineRichText(block.body) }}
                 />
               )}
@@ -651,9 +674,7 @@ const SingleBlock: React.FC<SingleBlockProps> = ({
                   >
                     {item.imageUrl?.trim() && (
                       <div
-                        className={`relative aspect-[4/3] max-h-[280px] w-full overflow-hidden border-b ${cardTheme.dividerClass} ${
-                          cardTheme.cardTransparency > 0 ? 'bg-white/60' : 'bg-white'
-                        }`}
+                        className={`relative aspect-[4/3] max-h-[280px] w-full overflow-hidden border-b ${cardTheme.dividerClass} bg-stone-950/5`}
                       >
                         <BrandImage
                           src={item.imageUrl}
@@ -678,7 +699,7 @@ const SingleBlock: React.FC<SingleBlockProps> = ({
                           {item.title}
                         </h3>
                         <p
-                          className={`text-sm leading-relaxed line-clamp-3 [&_a]:underline [&_a]:font-medium ${cardTheme.bodyClass}`}
+                          className={`text-sm leading-relaxed line-clamp-3 [&_a]:underline [&_a]:font-medium ${cardTheme.bodyClass} ${getTextAlignClass(item.descriptionAlign)}`}
                           dangerouslySetInnerHTML={{ __html: formatInlineRichText(item.description) }}
                         />
                       </div>
@@ -762,19 +783,28 @@ const SingleBlock: React.FC<SingleBlockProps> = ({
               {block.heading}
             </h2>
             <div
-              className={`border-t ${theme.borderClass} pt-6 space-y-4 max-w-prose leading-[1.8] [&_a]:underline [&_a]:font-medium [&_a]:underline-offset-2 ${theme.proseClass}`}
+              className={`border-t ${theme.borderClass} pt-6 space-y-4 ${
+                block.bodyAlign && block.bodyAlign !== 'left' ? 'w-full' : 'max-w-prose'
+              } leading-[1.8] [&_a]:underline [&_a]:font-medium [&_a]:underline-offset-2 ${theme.proseClass} ${bodyAlignClass}`}
             >
-              {paragraphs.map((p, idx) => (
-                <p
-                  key={idx}
-                  className={
-                    idx === 0
-                      ? 'first-letter:text-5xl first-letter:font-bold first-letter:float-left first-letter:mr-3 first-letter:leading-none'
-                      : ''
-                  }
-                  dangerouslySetInnerHTML={{ __html: formatInlineRichText(p, false) }}
-                />
-              ))}
+              {paragraphs.map((p, idx) => {
+                const useDropCap =
+                  idx === 0 &&
+                  (!block.bodyAlign ||
+                    block.bodyAlign === 'left' ||
+                    block.bodyAlign === 'justify');
+                return (
+                  <p
+                    key={idx}
+                    className={
+                      useDropCap
+                        ? 'first-letter:text-5xl first-letter:font-bold first-letter:float-left first-letter:mr-3 first-letter:leading-none'
+                        : ''
+                    }
+                    dangerouslySetInnerHTML={{ __html: formatInlineRichText(p, false) }}
+                  />
+                );
+              })}
             </div>
             {block.ctaLabel && (
               <div className="pt-2">
@@ -836,7 +866,7 @@ const SingleBlock: React.FC<SingleBlockProps> = ({
             </h2>
             {block.body && (
               <p
-                className={`leading-relaxed [&_a]:underline [&_a]:font-medium [&_a]:underline-offset-2 ${theme.bodyClass}`}
+                className={`leading-relaxed [&_a]:underline [&_a]:font-medium [&_a]:underline-offset-2 ${theme.bodyClass} ${bodyAlignClass}`}
                 dangerouslySetInnerHTML={{ __html: formatInlineRichText(block.body) }}
               />
             )}
@@ -857,9 +887,9 @@ const SingleBlock: React.FC<SingleBlockProps> = ({
                   <figure
                     key={idx}
                     onClick={() => setLightboxIndex(idx)}
-                    className={`group relative rounded-xl overflow-hidden cursor-pointer border transition-all hover:shadow-md ${theme.borderClass} bg-stone-900/5`}
+                    className="group relative rounded-xl overflow-hidden cursor-pointer border border-stone-900/15 transition-all hover:shadow-md bg-stone-900/10"
                   >
-                    <div className="relative w-full aspect-[4/3] overflow-hidden bg-white">
+                    <div className="relative w-full aspect-[4/3] overflow-hidden bg-stone-950/5">
                       <BrandImage
                         src={item.imageUrl}
                         alt={caption || `Foto ${idx + 1}`}
@@ -867,7 +897,7 @@ const SingleBlock: React.FC<SingleBlockProps> = ({
                         accent={theme.accentKey}
                         titleFallback={caption || `Foto ${idx + 1}`}
                         className={`absolute inset-0 w-full h-full ${
-                          useContain ? 'object-contain p-4 bg-white' : 'object-cover'
+                          useContain ? 'object-contain p-4' : 'object-cover'
                         } group-hover:scale-[1.03] transition-transform duration-300`}
                       />
                       <span className="absolute right-3 top-3 p-2 rounded-lg bg-stone-900/70 text-white opacity-0 group-hover:opacity-100 transition-opacity pointer-events-none">
@@ -895,6 +925,174 @@ const SingleBlock: React.FC<SingleBlockProps> = ({
           onChangeIndex={setLightboxIndex}
           onClose={() => setLightboxIndex(null)}
         />
+      </section>
+    );
+  }
+
+  if (block.type === 'logo_strip') {
+    const items = block.items || [];
+    const effectiveCols = block.columns || 4;
+    const colClass =
+      effectiveCols === 2
+        ? 'grid-cols-2'
+        : effectiveCols === 3
+          ? 'grid-cols-2 sm:grid-cols-3'
+          : effectiveCols === 5
+            ? 'grid-cols-2 sm:grid-cols-3 lg:grid-cols-5'
+            : effectiveCols === 6
+              ? 'grid-cols-2 sm:grid-cols-3 lg:grid-cols-6'
+              : 'grid-cols-2 sm:grid-cols-3 lg:grid-cols-4';
+
+    const logoHeightClass =
+      block.logoSize === 'sm'
+        ? 'max-h-16 sm:max-h-20'
+        : block.logoSize === 'lg'
+          ? 'max-h-32 sm:max-h-36'
+          : block.logoSize === 'xl'
+            ? 'max-h-40 sm:max-h-48'
+            : 'max-h-24 sm:max-h-28';
+
+    return (
+      <section className={sectionClass} style={{ backgroundColor: theme.bgHex }}>
+        <div className="max-w-5xl mx-auto px-6 py-12 sm:py-16 space-y-10">
+          {(block.subheading || block.heading || block.body) && (
+            <div className="max-w-2xl space-y-3">
+              <div
+                className="h-1 w-12 rounded-full"
+                style={{ backgroundColor: theme.barColor }}
+                aria-hidden="true"
+              />
+              {block.subheading && (
+                <p
+                  className="text-xs font-semibold uppercase tracking-[0.2em]"
+                  style={{ color: theme.kickerColor }}
+                >
+                  {block.subheading}
+                </p>
+              )}
+              {block.heading && (
+                <h2
+                  className={`text-2xl sm:text-3xl font-bold [text-wrap:balance] ${theme.headingClass}`}
+                >
+                  {block.heading}
+                </h2>
+              )}
+              {block.body && (
+                <p
+                  className={`leading-relaxed [&_a]:underline [&_a]:font-medium [&_a]:underline-offset-2 ${theme.bodyClass} ${bodyAlignClass}`}
+                  dangerouslySetInnerHTML={{ __html: formatInlineRichText(block.body) }}
+                />
+              )}
+            </div>
+          )}
+
+          {items.length === 0 ? (
+            <div className={`border ${theme.borderClass} rounded-xl p-8 text-center text-sm ${theme.mutedClass}`}>
+              Nenhum logo ou apoiador adicionado nesta faixa ainda.
+            </div>
+          ) : (
+            <div className={`grid ${colClass} items-center justify-items-center gap-8 sm:gap-10`}>
+              {items.map((item, idx) => {
+                const rawLink = (item.linkUrl || '').trim();
+                const isExternal = /^https?:\/\//i.test(rawLink);
+                const hasImage = Boolean((item.imageUrl || '').trim());
+                const caption = (item.description || '').trim();
+                const category = (item.meta || '').trim();
+
+                const innerContent = (
+                  <>
+                    {category && (
+                      <span
+                        className={`text-[11px] font-semibold uppercase tracking-[0.16em] text-center ${theme.mutedClass}`}
+                      >
+                        {category}
+                      </span>
+                    )}
+                    <div className="w-full flex items-center justify-center">
+                      {hasImage ? (
+                        <BrandImage
+                          src={item.imageUrl}
+                          alt={item.title || `Parceiro ${idx + 1}`}
+                          titleFallback={item.title || `Parceiro ${idx + 1}`}
+                          className={`${logoHeightClass} w-auto max-w-full object-contain`}
+                        />
+                      ) : (
+                        <span
+                          className={`text-base font-semibold text-center leading-snug ${theme.headingClass}`}
+                        >
+                          {item.title || `Parceiro ${idx + 1}`}
+                        </span>
+                      )}
+                    </div>
+                    {caption && (
+                      <span
+                        className={`text-xs leading-snug text-center ${theme.bodyClass}`}
+                      >
+                        {caption}
+                      </span>
+                    )}
+                  </>
+                );
+
+                const itemClass =
+                  'w-full flex flex-col items-center justify-center gap-2 transition-opacity';
+
+                if (rawLink && isExternal) {
+                  return (
+                    <a
+                      key={idx}
+                      href={rawLink}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      title={item.title || rawLink}
+                      className={`${itemClass} hover:opacity-80`}
+                    >
+                      {innerContent}
+                    </a>
+                  );
+                }
+
+                if (rawLink) {
+                  return (
+                    <button
+                      key={idx}
+                      type="button"
+                      onClick={() => onAction(rawLink)}
+                      title={item.title || rawLink}
+                      className={`${itemClass} hover:opacity-80`}
+                    >
+                      {innerContent}
+                    </button>
+                  );
+                }
+
+                return (
+                  <div
+                    key={idx}
+                    title={item.title || undefined}
+                    className={itemClass}
+                  >
+                    {innerContent}
+                  </div>
+                );
+              })}
+            </div>
+          )}
+
+          {block.ctaLabel && (
+            <div>
+              <button
+                type="button"
+                onClick={() => onAction(block.ctaUrl)}
+                className="inline-flex items-center gap-2 text-sm font-semibold hover:underline underline-offset-4"
+                style={{ color: theme.kickerColor }}
+              >
+                <span>{block.ctaLabel}</span>
+                <ArrowRight className="w-4 h-4" />
+              </button>
+            </div>
+          )}
+        </div>
       </section>
     );
   }
@@ -932,7 +1130,7 @@ const SingleBlock: React.FC<SingleBlockProps> = ({
             </h2>
             {block.body && (
               <p
-                className={`leading-relaxed [&_a]:underline [&_a]:font-medium [&_a]:underline-offset-2 ${theme.bodyClass}`}
+                className={`leading-relaxed [&_a]:underline [&_a]:font-medium [&_a]:underline-offset-2 ${theme.bodyClass} ${bodyAlignClass}`}
                 dangerouslySetInnerHTML={{ __html: formatInlineRichText(block.body) }}
               />
             )}
@@ -984,7 +1182,7 @@ const SingleBlock: React.FC<SingleBlockProps> = ({
                       )}
                       {item.description && (
                         <p
-                          className="text-sm text-stone-600 leading-relaxed [&_a]:underline [&_a]:font-medium"
+                          className={`text-sm text-stone-600 leading-relaxed [&_a]:underline [&_a]:font-medium ${getTextAlignClass(item.descriptionAlign)}`}
                           dangerouslySetInnerHTML={{ __html: formatInlineRichText(item.description) }}
                         />
                       )}
@@ -1058,6 +1256,11 @@ const SingleBlock: React.FC<SingleBlockProps> = ({
       <section className={sectionClass} style={{ backgroundColor: theme.bgHex }}>
         <div className="max-w-5xl mx-auto px-6 py-14 sm:py-18">
           <div className="max-w-2xl space-y-4">
+            <div
+              className="h-1 w-12 rounded-full"
+              style={{ backgroundColor: theme.barColor }}
+              aria-hidden="true"
+            />
             {block.subheading && (
               <p
                 className="text-xs font-semibold uppercase tracking-[0.2em]"
@@ -1073,7 +1276,7 @@ const SingleBlock: React.FC<SingleBlockProps> = ({
             </h2>
             {block.body && (
               <p
-                className={`leading-relaxed [&_a]:underline [&_a]:font-medium [&_a]:underline-offset-2 ${theme.bodyClass}`}
+                className={`leading-relaxed [&_a]:underline [&_a]:font-medium [&_a]:underline-offset-2 ${theme.bodyClass} ${bodyAlignClass}`}
                 dangerouslySetInnerHTML={{ __html: formatInlineRichText(block.body) }}
               />
             )}
@@ -1180,9 +1383,8 @@ const ContactBlock: React.FC<{
     }
   };
 
-  const contactSectionClass = `border-b border-stone-200 ${
-    theme.bgKey === 'site_bg' && settings.siteBackgroundUrl?.trim() ? 'backdrop-blur-[2px]' : ''
-  }`;
+  const contactSectionClass = 'border-b border-stone-900/12';
+  const bodyAlignClass = getTextAlignClass(block.bodyAlign);
 
   return (
     <section className={contactSectionClass} style={{ backgroundColor: theme.bgHex }}>
@@ -1206,7 +1408,7 @@ const ContactBlock: React.FC<{
           </h2>
           {block.body && (
             <p
-              className={`leading-relaxed [&_a]:underline [&_a]:font-medium [&_a]:underline-offset-2 ${theme.bodyClass}`}
+              className={`leading-relaxed [&_a]:underline [&_a]:font-medium [&_a]:underline-offset-2 ${theme.bodyClass} ${bodyAlignClass}`}
               dangerouslySetInnerHTML={{ __html: formatInlineRichText(block.body) }}
             />
           )}
@@ -1322,7 +1524,7 @@ const ContactBlock: React.FC<{
             <button
               type="submit"
               disabled={submitting}
-              className="inline-flex items-center gap-2 px-6 py-3 text-sm font-semibold rounded-xl transition-opacity hover:opacity-90 disabled:opacity-50"
+              className={`inline-flex items-center gap-2 px-6 py-3 text-sm font-semibold rounded-xl transition-opacity hover:opacity-90 disabled:opacity-50 ${theme.buttonBorderClass}`}
               style={{ backgroundColor: theme.buttonBg, color: theme.buttonText }}
             >
               <Send className="w-4 h-4" />

@@ -1,8 +1,15 @@
 import React, { useEffect } from 'react';
 import { ArrowRight, ExternalLink, X } from 'lucide-react';
-import { PageBlockSubItem, SiteSettings } from '../types/cms';
+import { PageBlockSubItem, SiteSettings, TextAlignKey } from '../types/cms';
 import { formatInlineRichText } from '../utils/mediaAndSanitize';
 import { BrandImage } from './BrandArtwork';
+
+function getModalTextAlignClass(align?: TextAlignKey): string {
+  if (align === 'center') return 'text-center';
+  if (align === 'right') return 'text-right';
+  if (align === 'justify') return 'text-justify';
+  return 'text-left';
+}
 
 interface CardDetailModalProps {
   item: PageBlockSubItem | null;
@@ -30,6 +37,10 @@ export const CardDetailModal: React.FC<CardDetailModalProps> = ({
 
   const text = item.fullText || item.description;
   const paragraphs = text.split(/\n+/).filter(Boolean);
+  const fullAlign = item.fullText ? item.fullTextAlign : item.descriptionAlign;
+  const fullAlignClass = getModalTextAlignClass(fullAlign);
+  const descAlignClass = getModalTextAlignClass(item.descriptionAlign);
+  const useDropCapFirst = !fullAlign || fullAlign === 'left' || fullAlign === 'justify';
   const rawLink = (item.linkUrl || '').trim();
   const isExternal = /^https?:\/\//i.test(rawLink);
   const actionLabel = (item.linkLabel || '').trim() || 'Acessar';
@@ -85,18 +96,20 @@ export const CardDetailModal: React.FC<CardDetailModalProps> = ({
             </h2>
             {item.fullText && item.description && (
               <p
-                className="text-base text-stone-600 leading-relaxed [&_a]:underline [&_a]:font-medium [&_a]:underline-offset-2"
+                className={`text-base text-stone-600 leading-relaxed [&_a]:underline [&_a]:font-medium [&_a]:underline-offset-2 ${descAlignClass}`}
                 dangerouslySetInnerHTML={{ __html: formatInlineRichText(item.description) }}
               />
             )}
           </header>
 
-          <div className="space-y-4 text-stone-700 leading-[1.8] text-[15px] sm:text-base max-w-prose [&_a]:underline [&_a]:font-medium [&_a]:underline-offset-2">
+          <div
+            className={`space-y-4 text-stone-700 leading-[1.8] text-[15px] sm:text-base max-w-prose [&_a]:underline [&_a]:font-medium [&_a]:underline-offset-2 ${fullAlignClass}`}
+          >
             {paragraphs.map((p, idx) => (
               <p
                 key={idx}
                 className={
-                  idx === 0
+                  idx === 0 && useDropCapFirst
                     ? 'first-letter:text-4xl first-letter:font-bold first-letter:float-left first-letter:mr-2.5 first-letter:leading-none'
                     : ''
                 }

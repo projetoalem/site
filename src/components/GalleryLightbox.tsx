@@ -51,7 +51,7 @@ export const GalleryLightbox: React.FC<GalleryLightboxProps> = ({
         className="flex items-center justify-between max-w-5xl w-full mx-auto shrink-0"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="px-3 py-1.5 rounded-full bg-white/90 border border-stone-200/80 shadow-xs text-xs font-medium text-stone-700 tabular-nums">
+        <div className="px-3 py-1.5 rounded-full bg-white/90 border border-stone-900/15 shadow-xs text-xs font-medium text-stone-700 tabular-nums">
           <span>
             Foto {activeIndex + 1} de {items.length}
           </span>
@@ -59,7 +59,7 @@ export const GalleryLightbox: React.FC<GalleryLightboxProps> = ({
         <button
           type="button"
           onClick={onClose}
-          className="p-2 rounded-full bg-white/90 hover:bg-white text-stone-700 border border-stone-200/80 shadow-xs transition-colors"
+          className="p-2 rounded-full bg-white/90 hover:bg-white text-stone-700 border border-stone-900/15 shadow-xs transition-colors"
           aria-label="Fechar galeria"
         >
           <X className="w-5 h-5" />
@@ -79,7 +79,7 @@ export const GalleryLightbox: React.FC<GalleryLightboxProps> = ({
               e.stopPropagation();
               onChangeIndex((activeIndex - 1 + items.length) % items.length);
             }}
-            className="hidden sm:inline-flex p-3 rounded-full bg-white/90 hover:bg-white text-stone-700 border border-stone-200/80 shadow-sm transition-colors shrink-0"
+            className="hidden sm:inline-flex p-3 rounded-full bg-white/90 hover:bg-white text-stone-700 border border-stone-900/15 shadow-sm transition-colors shrink-0"
             aria-label="Foto anterior"
           >
             <ChevronLeft className="w-5 h-5" />
@@ -97,7 +97,7 @@ export const GalleryLightbox: React.FC<GalleryLightboxProps> = ({
             alt={caption || `Foto ${activeIndex + 1}`}
             settings={settings}
             titleFallback={caption || `Foto ${activeIndex + 1}`}
-            className="max-h-[72vh] max-w-full w-auto h-auto object-contain rounded-xl shadow-2xl border border-white/80 bg-white"
+            className="max-h-[72vh] max-w-full w-auto h-auto object-contain rounded-xl shadow-2xl border border-stone-900/15 bg-stone-950/5"
           />
         </div>
 
@@ -108,7 +108,7 @@ export const GalleryLightbox: React.FC<GalleryLightboxProps> = ({
               e.stopPropagation();
               onChangeIndex((activeIndex + 1) % items.length);
             }}
-            className="hidden sm:inline-flex p-3 rounded-full bg-white/90 hover:bg-white text-stone-700 border border-stone-200/80 shadow-sm transition-colors shrink-0"
+            className="hidden sm:inline-flex p-3 rounded-full bg-white/90 hover:bg-white text-stone-700 border border-stone-900/15 shadow-sm transition-colors shrink-0"
             aria-label="Próxima foto"
           >
             <ChevronRight className="w-5 h-5" />
@@ -121,7 +121,7 @@ export const GalleryLightbox: React.FC<GalleryLightboxProps> = ({
         onClick={(e) => e.stopPropagation()}
       >
         {(hasSeparateTitle || caption) && (
-          <div className="inline-block px-4 py-2 rounded-xl bg-white/90 border border-stone-200/80 shadow-xs space-y-1">
+          <div className="inline-block px-4 py-2 rounded-xl bg-white/90 border border-stone-900/15 shadow-xs space-y-1">
             {hasSeparateTitle ? (
               <>
                 <h3 className="text-base sm:text-lg font-semibold text-stone-900">
@@ -147,14 +147,14 @@ export const GalleryLightbox: React.FC<GalleryLightboxProps> = ({
             <button
               type="button"
               onClick={() => onChangeIndex((activeIndex - 1 + items.length) % items.length)}
-              className="px-4 py-2 rounded-lg bg-white/90 border border-stone-200 text-stone-700 text-xs font-medium shadow-xs"
+              className="px-4 py-2 rounded-lg bg-white/90 border border-stone-900/15 text-stone-700 text-xs font-medium shadow-xs"
             >
               Anterior
             </button>
             <button
               type="button"
               onClick={() => onChangeIndex((activeIndex + 1) % items.length)}
-              className="px-4 py-2 rounded-lg bg-white/90 border border-stone-200 text-stone-700 text-xs font-medium shadow-xs"
+              className="px-4 py-2 rounded-lg bg-white/90 border border-stone-900/15 text-stone-700 text-xs font-medium shadow-xs"
             >
               Próxima
             </button>

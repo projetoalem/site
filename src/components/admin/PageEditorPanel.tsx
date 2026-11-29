@@ -4,12 +4,16 @@ import {
   ArrowDown,
   ArrowUp,
   CheckCircle2,
+  ChevronDown,
+  Copy,
   Edit3,
   Eye,
+  EyeOff,
   FileText,
   Monitor,
   Plus,
   Save,
+  SlidersHorizontal,
   Smartphone,
   Trash2,
   Video,
@@ -23,6 +27,7 @@ import {
   BrandAccentKey,
   CardBackgroundKey,
   CmsPage,
+  ColorOverrideKey,
   PageBlock,
   PageBlockSubItem,
   PublishStatus,
@@ -56,20 +61,29 @@ const createEmptyBlock = (type: BlockType): PageBlock => ({
           ? 'Destaques e Atividades'
           : type === 'gallery'
             ? 'Galeria de Fotos'
-            : type === 'video_embed'
-              ? 'Vídeo em Destaque'
-              : type === 'html_embed'
-                ? 'Conteúdo Incorporado'
-                : type === 'cta_banner'
-                  ? 'Participe desta iniciativa'
-                  : type === 'contact_section'
-                    ? 'Fale Conosco'
-                    : 'Nova seção de conteúdo',
-  subheading: type === 'html_embed' ? '' : 'Subtítulo da seção',
+            : type === 'logo_strip'
+              ? 'Parceiros e Apoiadores'
+              : type === 'video_embed'
+                ? 'Vídeo em Destaque'
+                : type === 'html_embed'
+                  ? 'Conteúdo Incorporado'
+                  : type === 'cta_banner'
+                    ? 'Participe desta iniciativa'
+                    : type === 'contact_section'
+                      ? 'Fale Conosco'
+                      : 'Nova seção de conteúdo',
+  subheading:
+    type === 'html_embed'
+      ? ''
+      : type === 'logo_strip'
+        ? 'Realização & Apoio'
+        : 'Subtítulo da seção',
   body:
     type === 'html_embed'
       ? '<h3>Título em HTML</h3>\n<p>Cole aqui seu conteúdo HTML ou iframe de formulário/mapa.</p>'
-      : 'Escreva aqui o texto editorial desta seção.',
+      : type === 'logo_strip'
+        ? ''
+        : 'Escreva aqui o texto editorial desta seção.',
   background:
     type === 'cta_banner'
       ? 'purple'
@@ -86,10 +100,14 @@ const createEmptyBlock = (type: BlockType): PageBlock => ({
   ctaUrl: type === 'hero' || type === 'cta_banner' ? 'contato' : '',
   imageUrl: '',
   videoUrl: '',
-  columns: type === 'pillars' ? 4 : 3,
-  imageFit: 'cover',
+  columns: type === 'pillars' || type === 'logo_strip' ? 4 : 3,
+  imageFit: type === 'logo_strip' ? 'contain' : 'cover',
+  logoSize: type === 'logo_strip' ? 'md' : undefined,
   items:
-    type === 'pillars' || type === 'gallery' || type === 'cards_grid'
+    type === 'pillars' ||
+    type === 'gallery' ||
+    type === 'cards_grid' ||
+    type === 'logo_strip'
       ? [
           {
             title:
@@ -97,9 +115,19 @@ const createEmptyBlock = (type: BlockType): PageBlock => ({
                 ? '01. Novo Cartão'
                 : type === 'gallery'
                   ? ''
-                  : 'Novo Destaque',
-            description: type === 'gallery' ? '' : 'Descrição resumida exibida no cartão.',
-            meta: type === 'cards_grid' ? 'Arte · 2026' : '',
+                  : type === 'logo_strip'
+                    ? 'Nome do Parceiro'
+                    : 'Novo Destaque',
+            description:
+              type === 'gallery' || type === 'logo_strip'
+                ? ''
+                : 'Descrição resumida exibida no cartão.',
+            meta:
+              type === 'cards_grid'
+                ? 'Arte · 2026'
+                : type === 'logo_strip'
+                  ? 'Apoio'
+                  : '',
             imageUrl: '',
             fullText: '',
             linkUrl: '',
@@ -116,6 +144,35 @@ function isDarkHexSimple(hex: string): boolean {
   const g = parseInt(clean.slice(2, 4), 16);
   const b = parseInt(clean.slice(4, 6), 16);
   return (0.299 * r + 0.587 * g + 0.114 * b) / 255 < 0.56;
+}
+
+function getRelativeLuminanceSimple(hex: string): number {
+  const clean = hex.trim().replace('#', '');
+  if (!/^[0-9a-fA-F]{6}$/.test(clean)) return 0.2;
+  const channels = [
+    parseInt(clean.slice(0, 2), 16),
+    parseInt(clean.slice(2, 4), 16),
+    parseInt(clean.slice(4, 6), 16),
+  ].map((v) => {
+    const s = v / 255;
+    return s <= 0.03928 ? s / 12.92 : Math.pow((s + 0.055) / 1.055, 2.4);
+  });
+  return 0.2126 * channels[0] + 0.7152 * channels[1] + 0.0722 * channels[2];
+}
+
+function resolveColorOverrideHex(
+  key: ColorOverrideKey | undefined,
+  settings: SiteSettings
+): string | null {
+  if (!key || key === 'auto') return null;
+  if (key === 'purple') return settings.primaryColor;
+  if (key === 'magenta') return settings.secondaryColor;
+  if (key === 'orange') return settings.accentColor;
+  if (key === 'teal') return settings.tealColor;
+  if (key === 'cream') return settings.creamColor;
+  if (key === 'white') return '#FFFFFF';
+  if (key === 'dark') return '#1C1917';
+  return null;
 }
 
 export const PageEditorPanel: React.FC<PageEditorPanelProps> = ({
@@ -138,6 +195,8 @@ export const PageEditorPanel: React.FC<PageEditorPanelProps> = ({
   const [itemActionModes, setItemActionModes] = useState<
     Record<string, 'none' | 'page' | 'external'>
   >({});
+  const [expandedFineColors, setExpandedFineColors] = useState<Record<string, boolean>>({});
+  const [copyHint, setCopyHint] = useState<string | null>(null);
 
   const backgroundOptions: Array<{ key: BlockBackgroundKey; label: string; hex: string }> = [
     { key: 'site_bg', label: 'Imagem do Site', hex: '#FAF8F5' },
@@ -157,13 +216,26 @@ export const PageEditorPanel: React.FC<PageEditorPanelProps> = ({
     { key: 'teal', label: 'Teal', hex: settings.tealColor },
   ];
 
+  const colorOverrideOptions: Array<{ key: ColorOverrideKey; label: string }> = [
+    { key: 'auto', label: 'Automático (seguir Destaque)' },
+    { key: 'purple', label: 'Roxo' },
+    { key: 'magenta', label: 'Magenta' },
+    { key: 'orange', label: 'Laranja' },
+    { key: 'teal', label: 'Teal' },
+    { key: 'cream', label: 'Creme' },
+    { key: 'white', label: 'Branco' },
+    { key: 'dark', label: 'Escuro' },
+  ];
+
   const startNewPage = () => {
     setIsNew(true);
     setNotice(null);
+    setCopyHint(null);
     setErrorMsg(null);
     setEditorViewMode('edit');
     setPreviewLinkNotice(null);
     setItemActionModes({});
+    setExpandedFineColors({});
     setEditingPage({
       id: '',
       slug: '',
@@ -178,11 +250,47 @@ export const PageEditorPanel: React.FC<PageEditorPanelProps> = ({
   const startEditPage = (page: CmsPage) => {
     setIsNew(false);
     setNotice(null);
+    setCopyHint(null);
     setErrorMsg(null);
     setEditorViewMode('edit');
     setPreviewLinkNotice(null);
     setItemActionModes({});
+    setExpandedFineColors({});
     setEditingPage(JSON.parse(JSON.stringify(page)) as CmsPage);
+  };
+
+  const duplicatePage = (page: CmsPage) => {
+    const existingSlugs = new Set(pages.map((p) => p.slug));
+    const baseSlug = sanitizeSlug(`${page.slug}-copia`, true);
+    let candidateSlug = baseSlug;
+    let counter = 2;
+    while (existingSlugs.has(candidateSlug)) {
+      candidateSlug = sanitizeSlug(`${page.slug}-copia-${counter}`, true);
+      counter += 1;
+    }
+
+    const cloned = JSON.parse(JSON.stringify(page)) as CmsPage;
+    const nowStamp = Date.now();
+    cloned.id = '';
+    cloned.title = `${page.title} (Cópia)`.slice(0, 120);
+    cloned.slug = candidateSlug;
+    cloned.status = 'draft';
+    cloned.blocks = (cloned.blocks || []).map((block, bIdx) => ({
+      ...block,
+      id: `block-${nowStamp}-${bIdx}-${Math.random().toString(36).slice(2, 6)}`,
+    }));
+
+    setIsNew(true);
+    setNotice(null);
+    setErrorMsg(null);
+    setEditorViewMode('edit');
+    setPreviewLinkNotice(null);
+    setItemActionModes({});
+    setExpandedFineColors({});
+    setCopyHint(
+      `Cópia criada a partir de "${page.title}". Ajuste o título, o slug e clique em Salvar Página quando finalizar.`
+    );
+    setEditingPage(cloned);
   };
 
   const handleSave = async (e: React.FormEvent) => {
@@ -240,6 +348,17 @@ export const PageEditorPanel: React.FC<PageEditorPanelProps> = ({
     setEditingPage({ ...editingPage, blocks: next });
   };
 
+  const duplicateBlock = (index: number) => {
+    if (!editingPage || editingPage.blocks.length >= 20) return;
+    const source = editingPage.blocks[index];
+    if (!source) return;
+    const cloned = JSON.parse(JSON.stringify(source)) as PageBlock;
+    cloned.id = `block-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+    const next = [...editingPage.blocks];
+    next.splice(index + 1, 0, cloned);
+    setEditingPage({ ...editingPage, blocks: next });
+  };
+
   const removeBlock = (index: number) => {
     if (!editingPage) return;
     setEditingPage({
@@ -271,7 +390,9 @@ export const PageEditorPanel: React.FC<PageEditorPanelProps> = ({
               ? 'Vídeo Complementar'
               : block.type === 'gallery'
                 ? ''
-                : 'Novo item',
+                : block.type === 'logo_strip'
+                  ? 'Novo Parceiro'
+                  : 'Novo item',
           description: '',
           meta: '',
           imageUrl: '',
@@ -281,6 +402,31 @@ export const PageEditorPanel: React.FC<PageEditorPanelProps> = ({
         },
       ],
     });
+  };
+
+  const moveSubItem = (blockIndex: number, itemIndex: number, dir: -1 | 1) => {
+    if (!editingPage) return;
+    const block = editingPage.blocks[blockIndex];
+    const target = itemIndex + dir;
+    if (target < 0 || target >= block.items.length) return;
+    const nextItems = [...block.items];
+    const [moved] = nextItems.splice(itemIndex, 1);
+    nextItems.splice(target, 0, moved);
+
+    setItemActionModes((prev) => {
+      const next = { ...prev };
+      const keyA = `${block.id}-${itemIndex}`;
+      const keyB = `${block.id}-${target}`;
+      const valA = prev[keyA];
+      const valB = prev[keyB];
+      if (valB !== undefined) next[keyA] = valB;
+      else delete next[keyA];
+      if (valA !== undefined) next[keyB] = valA;
+      else delete next[keyB];
+      return next;
+    });
+
+    updateBlock(blockIndex, { items: nextItems });
   };
 
   const removeSubItem = (blockIndex: number, itemIndex: number) => {
@@ -379,6 +525,19 @@ export const PageEditorPanel: React.FC<PageEditorPanelProps> = ({
           </div>
         </div>
 
+        {copyHint && (
+          <div className="flex items-center justify-between gap-2 p-3 bg-sky-50 border border-sky-200 rounded-lg text-xs text-sky-900">
+            <span>{copyHint}</span>
+            <button
+              type="button"
+              onClick={() => setCopyHint(null)}
+              className="text-sky-700 hover:underline font-medium shrink-0"
+            >
+              Fechar
+            </button>
+          </div>
+        )}
+
         {errorMsg && (
           <div className="flex items-center gap-2 p-3 bg-rose-50 border border-rose-200 rounded-lg text-xs text-rose-900">
             <AlertCircle className="w-4 h-4 text-rose-700 shrink-0" />
@@ -390,8 +549,19 @@ export const PageEditorPanel: React.FC<PageEditorPanelProps> = ({
           <div className="space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-3 bg-white border border-stone-200 rounded-xl px-4 py-3">
               <div className="text-xs text-stone-600">
-                <span className="font-semibold text-stone-900">Pré-visualização ao vivo</span>{' '}
-                — inclui alterações ainda não salvas ({editingPage.blocks.length} blocos)
+                {(() => {
+                  const hiddenCount = editingPage.blocks.filter((b) => b.hidden).length;
+                  const visibleCount = editingPage.blocks.length - hiddenCount;
+                  return (
+                    <>
+                      <span className="font-semibold text-stone-900">
+                        Pré-visualização ao vivo
+                      </span>{' '}
+                      — inclui alterações ainda não salvas ({visibleCount} visíveis
+                      {hiddenCount > 0 ? `, ${hiddenCount} oculto(s)` : ''})
+                    </>
+                  );
+                })()}
               </div>
               <div className="inline-flex items-center p-1 bg-stone-100 rounded-lg border border-stone-200">
                 <button
@@ -639,12 +809,15 @@ export const PageEditorPanel: React.FC<PageEditorPanelProps> = ({
               block.type === 'pillars' ||
               block.type === 'cards_grid' ||
               block.type === 'rich_text' ||
+              block.type === 'logo_strip' ||
               block.type === 'cta_banner';
-            const supportsCardTheme = block.type === 'pillars' || block.type === 'cards_grid';
+            const supportsCardTheme =
+              block.type === 'pillars' || block.type === 'cards_grid';
             const supportsColumns =
               block.type === 'pillars' ||
               block.type === 'cards_grid' ||
-              block.type === 'gallery';
+              block.type === 'gallery' ||
+              block.type === 'logo_strip';
             const supportsImageFit = block.type === 'gallery' || block.type === 'cards_grid';
 
             const currentBgKey = resolveBlockBackgroundKey(block);
@@ -674,21 +847,79 @@ export const PageEditorPanel: React.FC<PageEditorPanelProps> = ({
             const currentAccentHex =
               accentOptions.find((o) => o.key === currentAccentKey)?.hex || settings.primaryColor;
             const previewBgIsDark = currentBgKey === 'site_bg' ? false : isDarkHexSimple(rawSolidHex);
-            const previewBtnIsDark = isDarkHexSimple(currentAccentHex);
+            const sameBgAndAccent = (currentBgKey as string) === (currentAccentKey as string);
+            const autoPreviewBarHex = sameBgAndAccent
+              ? previewBgIsDark
+                ? settings.creamColor
+                : settings.primaryColor
+              : currentAccentHex;
+            const autoPreviewKickerHex = previewBgIsDark
+              ? !sameBgAndAccent && getRelativeLuminanceSimple(currentAccentHex) > 0.18
+                ? currentAccentHex
+                : settings.creamColor
+              : currentAccentHex;
+            const previewBarHex =
+              resolveColorOverrideHex(block.barColorKey, settings) || autoPreviewBarHex;
+            const previewKickerHex =
+              resolveColorOverrideHex(block.kickerColorKey, settings) || autoPreviewKickerHex;
+            const previewBtnHex =
+              resolveColorOverrideHex(block.buttonColorKey, settings) || currentAccentHex;
+            const previewBtnIsDark = isDarkHexSimple(previewBtnHex);
+            const hasCustomFineColors = Boolean(
+              (block.barColorKey && block.barColorKey !== 'auto') ||
+                (block.kickerColorKey && block.kickerColorKey !== 'auto') ||
+                (block.buttonColorKey && block.buttonColorKey !== 'auto')
+            );
+            const isFineColorsOpen = Boolean(expandedFineColors[block.id]);
 
             return (
               <div
                 key={block.id}
-                className="bg-white border border-stone-200 rounded-xl p-5 space-y-4"
+                className={`rounded-xl p-5 space-y-4 transition-colors ${
+                  block.hidden
+                    ? 'bg-stone-50/80 border border-dashed border-stone-300 opacity-85'
+                    : 'bg-white border border-stone-200'
+                }`}
               >
-                <div className="flex items-center justify-between gap-3 border-b border-stone-100 pb-3">
-                  <div className="flex items-center gap-2 text-xs">
+                <div className="flex flex-wrap items-center justify-between gap-3 border-b border-stone-100 pb-3">
+                  <div className="flex flex-wrap items-center gap-2 text-xs">
                     <span className="font-mono-tabular text-stone-400">#{idx + 1}</span>
                     <span className="font-semibold text-stone-900">
                       {BLOCK_TYPE_LABELS[block.type] || block.type}
                     </span>
+                    {block.hidden && (
+                      <span className="text-[11px] font-medium text-amber-700">
+                        · Oculto no site público
+                      </span>
+                    )}
                   </div>
-                  <div className="flex items-center gap-1">
+                  <div className="flex flex-wrap items-center gap-1">
+                    <button
+                      type="button"
+                      onClick={() => updateBlock(idx, { hidden: !block.hidden })}
+                      className={`inline-flex items-center gap-1 px-2 py-1 rounded border text-[11px] font-medium transition-colors mr-1 ${
+                        block.hidden
+                          ? 'border-amber-300 bg-amber-50 text-amber-800 hover:bg-amber-100'
+                          : 'border-stone-200 bg-white text-stone-600 hover:bg-stone-50'
+                      }`}
+                      title={
+                        block.hidden
+                          ? 'Tornar este bloco visível no site'
+                          : 'Ocultar este bloco temporariamente sem excluir'
+                      }
+                    >
+                      {block.hidden ? (
+                        <>
+                          <EyeOff className="w-3.5 h-3.5" />
+                          <span>Oculto</span>
+                        </>
+                      ) : (
+                        <>
+                          <Eye className="w-3.5 h-3.5" />
+                          <span>Visível</span>
+                        </>
+                      )}
+                    </button>
                     <button
                       type="button"
                       onClick={() => moveBlock(idx, -1)}
@@ -709,8 +940,17 @@ export const PageEditorPanel: React.FC<PageEditorPanelProps> = ({
                     </button>
                     <button
                       type="button"
+                      onClick={() => duplicateBlock(idx)}
+                      disabled={editingPage.blocks.length >= 20}
+                      className="p-1.5 rounded border border-stone-200 text-stone-600 hover:bg-stone-50 disabled:opacity-30"
+                      title="Duplicar bloco"
+                    >
+                      <Copy className="w-3.5 h-3.5" />
+                    </button>
+                    <button
+                      type="button"
                       onClick={() => removeBlock(idx)}
-                      className="p-1.5 rounded border border-rose-200 text-rose-700 hover:bg-rose-50 ml-2"
+                      className="p-1.5 rounded border border-rose-200 text-rose-700 hover:bg-rose-50 ml-1"
                       title="Remover bloco"
                     >
                       <Trash2 className="w-3.5 h-3.5" />
@@ -770,6 +1010,8 @@ export const PageEditorPanel: React.FC<PageEditorPanelProps> = ({
                     rows={3}
                     maxLength={4000}
                     value={block.body}
+                    textAlign={block.bodyAlign || 'left'}
+                    onTextAlignChange={(align) => updateBlock(idx, { bodyAlign: align })}
                     onChange={(next) => updateBlock(idx, { body: next })}
                   />
                 )}
@@ -900,7 +1142,107 @@ export const PageEditorPanel: React.FC<PageEditorPanelProps> = ({
                           );
                         })}
                       </div>
+                      {sameBgAndAccent && (
+                        <p className="mt-2 text-[11px] text-amber-800 bg-amber-50 border border-amber-200 rounded-md px-2.5 py-1.5">
+                          Fundo e Destaque estão ambos com a mesma cor — barra e subtítulo usam{' '}
+                          {previewBgIsDark ? 'Creme' : 'Roxo'} automaticamente para manter o contraste. Clique em outra cor acima (ex.: Laranja) para destacar.
+                        </p>
+                      )}
                     </div>
+                  </div>
+
+                  {/* Optional Fine Color Override Controls */}
+                  <div className="pt-1 border-t border-stone-200/80 space-y-3">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setExpandedFineColors((prev) => ({
+                          ...prev,
+                          [block.id]: !prev[block.id],
+                        }))
+                      }
+                      className="inline-flex items-center gap-2 text-xs font-medium text-stone-700 hover:text-stone-950 transition-colors"
+                    >
+                      <SlidersHorizontal className="w-3.5 h-3.5 text-stone-500" />
+                      <span>
+                        Ajuste fino de cores (Subtítulo, Barra e Botão)
+                      </span>
+                      <span className="text-[11px] text-stone-500">
+                        · {hasCustomFineColors ? 'Personalizado' : 'Automático'}
+                      </span>
+                      <ChevronDown
+                        className={`w-3.5 h-3.5 text-stone-500 transition-transform ${
+                          isFineColorsOpen ? 'rotate-180' : ''
+                        }`}
+                      />
+                    </button>
+
+                    {isFineColorsOpen && (
+                      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 bg-white border border-stone-200 rounded-lg p-3">
+                        <div>
+                          <label className="block text-[11px] font-semibold text-stone-600 mb-1">
+                            Cor da Barrinha
+                          </label>
+                          <select
+                            value={block.barColorKey || 'auto'}
+                            onChange={(e) =>
+                              updateBlock(idx, {
+                                barColorKey: e.target.value as ColorOverrideKey,
+                              })
+                            }
+                            className="w-full px-2.5 py-1.5 text-xs border border-stone-300 rounded-md bg-white"
+                          >
+                            {colorOverrideOptions.map((opt) => (
+                              <option key={opt.key} value={opt.key}>
+                                {opt.label}
+                              </option>
+                            ))}
+                          </select>
+                        </div>
+
+                        <div>
+                          <label className="block text-[11px] font-semibold text-stone-600 mb-1">
+                            Cor do Subtítulo
+                          </label>
+                          <select
+                            value={block.kickerColorKey || 'auto'}
+                            onChange={(e) =>
+                              updateBlock(idx, {
+                                kickerColorKey: e.target.value as ColorOverrideKey,
+                              })
+                            }
+                            className="w-full px-2.5 py-1.5 text-xs border border-stone-300 rounded-md bg-white"
+                          >
+                            {colorOverrideOptions.map((opt) => (
+                              <option key={opt.key} value={opt.key}>
+                                {opt.label}
+                              </option>
+                            ))}
+                          </select>
+                        </div>
+
+                        <div>
+                          <label className="block text-[11px] font-semibold text-stone-600 mb-1">
+                            Cor do Botão
+                          </label>
+                          <select
+                            value={block.buttonColorKey || 'auto'}
+                            onChange={(e) =>
+                              updateBlock(idx, {
+                                buttonColorKey: e.target.value as ColorOverrideKey,
+                              })
+                            }
+                            className="w-full px-2.5 py-1.5 text-xs border border-stone-300 rounded-md bg-white"
+                          >
+                            {colorOverrideOptions.map((opt) => (
+                              <option key={opt.key} value={opt.key}>
+                                {opt.label}
+                              </option>
+                            ))}
+                          </select>
+                        </div>
+                      </div>
+                    )}
                   </div>
 
                   {/* Mini Live Visual Preview of Background + Button/Details */}
@@ -917,22 +1259,14 @@ export const PageEditorPanel: React.FC<PageEditorPanelProps> = ({
                     <div className="flex items-center gap-3 min-w-0">
                       <span
                         className="w-1.5 h-7 rounded-full shrink-0"
-                        style={{
-                          backgroundColor:
-                            (currentBgKey as string) === (currentAccentKey as string)
-                              ? previewBgIsDark
-                                ? settings.creamColor
-                                : settings.primaryColor
-                              : currentAccentHex,
-                        }}
+                        style={{ backgroundColor: previewBarHex }}
                       />
                       <div className="min-w-0">
                         <p
-                          className={`text-[11px] font-semibold uppercase tracking-wider truncate ${
-                            previewBgIsDark ? 'text-white/80' : 'text-stone-500'
-                          }`}
+                          className="text-[11px] font-semibold uppercase tracking-wider truncate"
+                          style={{ color: previewKickerHex }}
                         >
-                          Prévia da combinação
+                          {block.subheading || 'Prévia da combinação'}
                         </p>
                         <p
                           className={`text-xs font-semibold truncate ${
@@ -944,9 +1278,9 @@ export const PageEditorPanel: React.FC<PageEditorPanelProps> = ({
                       </div>
                     </div>
                     <span
-                      className="px-3 py-1 text-[11px] font-semibold rounded-md shrink-0 border border-black/10"
+                      className="px-3 py-1 text-[11px] font-semibold rounded-md shrink-0 border border-black/15"
                       style={{
-                        backgroundColor: currentAccentHex,
+                        backgroundColor: previewBtnHex,
                         color: previewBtnIsDark ? '#FFFFFF' : '#1C1917',
                       }}
                     >
@@ -986,6 +1320,7 @@ export const PageEditorPanel: React.FC<PageEditorPanelProps> = ({
 
                 {(block.type === 'pillars' ||
                   block.type === 'gallery' ||
+                  block.type === 'logo_strip' ||
                   block.type === 'cards_grid' ||
                   block.type === 'video_embed') && (
                   <div className="border-t border-stone-100 pt-4 space-y-4">
@@ -1008,13 +1343,21 @@ export const PageEditorPanel: React.FC<PageEditorPanelProps> = ({
                         cardTransp >= 55 ? previewBgIsDark : isDarkHexSimple(cardSolidHex);
                       const effectiveColumns =
                         block.columns ||
-                        (block.type === 'pillars' ? (block.items.length === 3 ? 3 : 4) : 3);
+                        (block.type === 'pillars'
+                          ? block.items.length === 3
+                            ? 3
+                            : 4
+                          : block.type === 'logo_strip'
+                            ? 4
+                            : 3);
 
                       return (
                         <div className="bg-stone-50 border border-stone-200 rounded-xl p-4 space-y-3">
                           <div className="flex flex-wrap items-center justify-between gap-2">
                             <span className="text-xs font-semibold text-stone-800">
-                              Aparência e Disposição da Grade
+                              {block.type === 'logo_strip'
+                                ? 'Disposição e Tamanho das Logos'
+                                : 'Aparência e Disposição da Grade'}
                             </span>
                             {supportsCardTheme && (
                               <span className="text-[11px] text-stone-500">
@@ -1027,7 +1370,9 @@ export const PageEditorPanel: React.FC<PageEditorPanelProps> = ({
                             <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
                               <div className="lg:col-span-8 space-y-1.5">
                                 <label className="block text-xs font-medium text-stone-700">
-                                  Cor dos Cartões (padrão: Branco)
+                                  {block.type === 'logo_strip'
+                                    ? 'Fundo dos Espaços de Logo (padrão: Branco)'
+                                    : 'Cor dos Cartões (padrão: Branco)'}
                                 </label>
                                 <div className="flex flex-wrap items-center gap-1.5">
                                   {cardBackgroundOptions.map((opt) => {
@@ -1093,7 +1438,9 @@ export const PageEditorPanel: React.FC<PageEditorPanelProps> = ({
                             {supportsColumns && (
                               <div>
                                 <label className="block text-xs font-medium text-stone-600 mb-1">
-                                  Colunas na Grade
+                                  {block.type === 'logo_strip'
+                                    ? 'Logos por Linha (Colunas)'
+                                    : 'Colunas na Grade'}
                                 </label>
                                 <select
                                   value={effectiveColumns}
@@ -1109,6 +1456,28 @@ export const PageEditorPanel: React.FC<PageEditorPanelProps> = ({
                                   <option value={4}>4 Colunas</option>
                                   <option value={5}>5 Colunas</option>
                                   <option value={6}>6 Colunas</option>
+                                </select>
+                              </div>
+                            )}
+
+                            {block.type === 'logo_strip' && (
+                              <div>
+                                <label className="block text-xs font-medium text-stone-600 mb-1">
+                                  Tamanho das Logos
+                                </label>
+                                <select
+                                  value={block.logoSize || 'md'}
+                                  onChange={(e) =>
+                                    updateBlock(idx, {
+                                      logoSize: e.target.value as 'sm' | 'md' | 'lg' | 'xl',
+                                    })
+                                  }
+                                  className="w-full px-3 py-1.5 text-sm border border-stone-300 rounded-lg bg-white"
+                                >
+                                  <option value="sm">Pequeno</option>
+                                  <option value="md">Médio (Padrão)</option>
+                                  <option value="lg">Grande</option>
+                                  <option value="xl">Extra Grande</option>
                                 </select>
                               </div>
                             )}
@@ -1174,28 +1543,37 @@ export const PageEditorPanel: React.FC<PageEditorPanelProps> = ({
                       );
                     })()}
 
-                    <div className="flex items-center justify-between">
-                      <span className="text-xs font-semibold text-stone-700">
-                        {block.type === 'gallery'
-                          ? `Fotos da Galeria (${block.items.length}/18)`
-                          : block.type === 'video_embed'
-                            ? `Vídeos Adicionais em Grade (${block.items.length}/18)`
-                            : `Cartões / Itens (${block.items.length}/18)`}
-                      </span>
-                      <button
-                        type="button"
-                        disabled={block.items.length >= 18}
-                        onClick={() => addSubItem(idx)}
-                        className="inline-flex items-center gap-1 text-xs font-semibold text-[#4A1D51] hover:underline disabled:opacity-40"
-                      >
-                        <Plus className="w-3.5 h-3.5" />
-                        {block.type === 'gallery'
-                          ? 'Adicionar Foto'
-                          : block.type === 'video_embed'
-                            ? 'Adicionar Vídeo'
-                            : 'Adicionar Cartão'}
-                      </button>
-                    </div>
+                    {(() => {
+                      const maxItems = block.type === 'logo_strip' ? 24 : 18;
+                      return (
+                        <div className="flex items-center justify-between">
+                          <span className="text-xs font-semibold text-stone-700">
+                            {block.type === 'gallery'
+                              ? `Fotos da Galeria (${block.items.length}/${maxItems})`
+                              : block.type === 'logo_strip'
+                                ? `Logos & Parceiros (${block.items.length}/${maxItems})`
+                                : block.type === 'video_embed'
+                                  ? `Vídeos Adicionais em Grade (${block.items.length}/${maxItems})`
+                                  : `Cartões / Itens (${block.items.length}/${maxItems})`}
+                          </span>
+                          <button
+                            type="button"
+                            disabled={block.items.length >= maxItems}
+                            onClick={() => addSubItem(idx)}
+                            className="inline-flex items-center gap-1 text-xs font-semibold text-[#4A1D51] hover:underline disabled:opacity-40"
+                          >
+                            <Plus className="w-3.5 h-3.5" />
+                            {block.type === 'gallery'
+                              ? 'Adicionar Foto'
+                              : block.type === 'logo_strip'
+                                ? 'Adicionar Logo'
+                                : block.type === 'video_embed'
+                                  ? 'Adicionar Vídeo'
+                                  : 'Adicionar Cartão'}
+                          </button>
+                        </div>
+                      );
+                    })()}
                     <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
                       {block.items.map((sub, subIdx) => {
                         const parsedSubVideo =
@@ -1213,14 +1591,34 @@ export const PageEditorPanel: React.FC<PageEditorPanelProps> = ({
                                 <span className="text-xs font-semibold text-stone-700">
                                   Foto #{subIdx + 1}
                                 </span>
-                                <button
-                                  type="button"
-                                  onClick={() => removeSubItem(idx, subIdx)}
-                                  className="p-1 text-rose-700 hover:bg-rose-100 rounded"
-                                  title="Remover foto"
-                                >
-                                  <Trash2 className="w-3.5 h-3.5" />
-                                </button>
+                                <div className="flex items-center gap-1">
+                                  <button
+                                    type="button"
+                                    disabled={subIdx === 0}
+                                    onClick={() => moveSubItem(idx, subIdx, -1)}
+                                    className="p-1 text-stone-600 hover:bg-stone-200/70 rounded disabled:opacity-30"
+                                    title="Mover foto para antes"
+                                  >
+                                    <ArrowUp className="w-3.5 h-3.5" />
+                                  </button>
+                                  <button
+                                    type="button"
+                                    disabled={subIdx === block.items.length - 1}
+                                    onClick={() => moveSubItem(idx, subIdx, 1)}
+                                    className="p-1 text-stone-600 hover:bg-stone-200/70 rounded disabled:opacity-30"
+                                    title="Mover foto para depois"
+                                  >
+                                    <ArrowDown className="w-3.5 h-3.5" />
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => removeSubItem(idx, subIdx)}
+                                    className="p-1 text-rose-700 hover:bg-rose-100 rounded"
+                                    title="Remover foto"
+                                  >
+                                    <Trash2 className="w-3.5 h-3.5" />
+                                  </button>
+                                </div>
                               </div>
 
                               <ImageUploadField
@@ -1250,6 +1648,103 @@ export const PageEditorPanel: React.FC<PageEditorPanelProps> = ({
                           );
                         }
 
+                        if (block.type === 'logo_strip') {
+                          return (
+                            <div
+                              key={subIdx}
+                              className="p-3.5 bg-stone-50 border border-stone-200 rounded-lg space-y-2.5"
+                            >
+                              <div className="flex items-center justify-between gap-2">
+                                <span className="text-xs font-semibold text-stone-700">
+                                  Logo #{subIdx + 1}
+                                </span>
+                                <div className="flex items-center gap-1">
+                                  <button
+                                    type="button"
+                                    disabled={subIdx === 0}
+                                    onClick={() => moveSubItem(idx, subIdx, -1)}
+                                    className="p-1 text-stone-600 hover:bg-stone-200/70 rounded disabled:opacity-30"
+                                    title="Mover logo para antes"
+                                  >
+                                    <ArrowUp className="w-3.5 h-3.5" />
+                                  </button>
+                                  <button
+                                    type="button"
+                                    disabled={subIdx === block.items.length - 1}
+                                    onClick={() => moveSubItem(idx, subIdx, 1)}
+                                    className="p-1 text-stone-600 hover:bg-stone-200/70 rounded disabled:opacity-30"
+                                    title="Mover logo para depois"
+                                  >
+                                    <ArrowDown className="w-3.5 h-3.5" />
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => removeSubItem(idx, subIdx)}
+                                    className="p-1 text-rose-700 hover:bg-rose-100 rounded"
+                                    title="Remover logo"
+                                  >
+                                    <Trash2 className="w-3.5 h-3.5" />
+                                  </button>
+                                </div>
+                              </div>
+
+                              <ImageUploadField
+                                label=""
+                                value={sub.imageUrl}
+                                onChange={(url) =>
+                                  updateSubItem(idx, subIdx, { imageUrl: url })
+                                }
+                                placeholder="URL da logo ou envie um PNG/JPG"
+                              />
+
+                              <input
+                                type="text"
+                                maxLength={120}
+                                placeholder="Nome da instituição / parceiro (texto alternativo)"
+                                value={sub.title}
+                                onChange={(e) =>
+                                  updateSubItem(idx, subIdx, { title: e.target.value })
+                                }
+                                className="w-full px-2.5 py-1.5 text-xs font-medium border border-stone-300 rounded bg-white"
+                              />
+
+                              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                                <input
+                                  type="text"
+                                  maxLength={80}
+                                  placeholder="Categoria (ex.: Realização, Apoio)"
+                                  value={sub.meta}
+                                  onChange={(e) =>
+                                    updateSubItem(idx, subIdx, { meta: e.target.value })
+                                  }
+                                  className="w-full px-2.5 py-1.5 text-xs border border-stone-300 rounded bg-white"
+                                />
+                                <input
+                                  type="text"
+                                  maxLength={120}
+                                  placeholder="Legenda curta abaixo (opcional)"
+                                  value={sub.description}
+                                  onChange={(e) =>
+                                    updateSubItem(idx, subIdx, { description: e.target.value })
+                                  }
+                                  className="w-full px-2.5 py-1.5 text-xs border border-stone-300 rounded bg-white"
+                                />
+                              </div>
+
+                              <input
+                                type="text"
+                                maxLength={300}
+                                placeholder="Site ou página de destino (opcional: https://... ou slug)"
+                                value={sub.linkUrl || ''}
+                                onChange={(e) =>
+                                  updateSubItem(idx, subIdx, { linkUrl: e.target.value })
+                                }
+                                className="w-full px-2.5 py-1.5 text-xs border border-stone-300 rounded bg-white"
+                              />
+                            </div>
+                          );
+                        }
+
                         return (
                           <div
                             key={subIdx}
@@ -1265,13 +1760,34 @@ export const PageEditorPanel: React.FC<PageEditorPanelProps> = ({
                                 }
                                 className="flex-1 px-2.5 py-1.5 text-xs font-medium border border-stone-300 rounded bg-white"
                               />
-                              <button
-                                type="button"
-                                onClick={() => removeSubItem(idx, subIdx)}
-                                className="p-1 text-rose-700 hover:bg-rose-100 rounded"
-                              >
-                                <Trash2 className="w-3.5 h-3.5" />
-                              </button>
+                              <div className="flex items-center gap-1 shrink-0">
+                                <button
+                                  type="button"
+                                  disabled={subIdx === 0}
+                                  onClick={() => moveSubItem(idx, subIdx, -1)}
+                                  className="p-1 text-stone-600 hover:bg-stone-200/70 rounded disabled:opacity-30"
+                                  title="Mover item para antes"
+                                >
+                                  <ArrowUp className="w-3.5 h-3.5" />
+                                </button>
+                                <button
+                                  type="button"
+                                  disabled={subIdx === block.items.length - 1}
+                                  onClick={() => moveSubItem(idx, subIdx, 1)}
+                                  className="p-1 text-stone-600 hover:bg-stone-200/70 rounded disabled:opacity-30"
+                                  title="Mover item para depois"
+                                >
+                                  <ArrowDown className="w-3.5 h-3.5" />
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => removeSubItem(idx, subIdx)}
+                                  className="p-1 text-rose-700 hover:bg-rose-100 rounded"
+                                  title="Remover item"
+                                >
+                                  <Trash2 className="w-3.5 h-3.5" />
+                                </button>
+                              </div>
                             </div>
 
                             {block.type === 'cards_grid' && (
@@ -1290,6 +1806,10 @@ export const PageEditorPanel: React.FC<PageEditorPanelProps> = ({
                               showLegend={false}
                               placeholder="Resumo exibido no cartão (aceita **negrito**, *itálico*)"
                               value={sub.description}
+                              textAlign={sub.descriptionAlign || 'left'}
+                              onTextAlignChange={(align) =>
+                                updateSubItem(idx, subIdx, { descriptionAlign: align })
+                              }
                               onChange={(next) =>
                                 updateSubItem(idx, subIdx, { description: next })
                               }
@@ -1327,6 +1847,10 @@ export const PageEditorPanel: React.FC<PageEditorPanelProps> = ({
                                 maxLength={4000}
                                 placeholder="Texto completo ao abrir o cartão em modal (opcional)"
                                 value={sub.fullText || ''}
+                                textAlign={sub.fullTextAlign || 'left'}
+                                onTextAlignChange={(align) =>
+                                  updateSubItem(idx, subIdx, { fullTextAlign: align })
+                                }
                                 onChange={(next) =>
                                   updateSubItem(idx, subIdx, { fullText: next })
                                 }
@@ -1566,6 +2090,15 @@ export const PageEditorPanel: React.FC<PageEditorPanelProps> = ({
                         className="px-2.5 py-1 text-xs font-medium text-[#4A1D51] border border-[#4A1D51]/30 rounded hover:bg-[#4A1D51]/5"
                       >
                         Editar Blocos
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => duplicatePage(p)}
+                        className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium text-stone-700 border border-stone-200 rounded hover:bg-stone-100"
+                        title="Criar uma nova página copiando esta"
+                      >
+                        <Copy className="w-3.5 h-3.5" />
+                        Duplicar
                       </button>
                       {confirmDeleteId === p.id ? (
                         <span className="inline-flex items-center gap-1">

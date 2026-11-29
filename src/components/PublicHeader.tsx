@@ -508,7 +508,7 @@ export const PublicHeader: React.FC<PublicHeaderProps> = ({
             className={`p-2.5 rounded-lg border transition-colors ${
               headerIsLight
                 ? 'border-stone-900/20 text-stone-900 bg-white/40 hover:bg-white/60'
-                : 'border-white/25 text-white bg-black/15 hover:bg-black/25'
+                : 'border-black/25 text-white bg-black/15 hover:bg-black/25'
             }`}
             aria-label={mobileOpen ? 'Fechar menu' : 'Abrir menu'}
           >
