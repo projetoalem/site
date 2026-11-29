@@ -4,6 +4,7 @@ import {
   ArrowRight,
   CheckCircle2,
   Expand,
+  ExternalLink,
   Mail,
   MapPin,
   Phone,
@@ -14,6 +15,7 @@ import { submitContactMessage } from '../services/cmsService';
 import {
   BlockBackgroundKey,
   BrandAccentKey,
+  CardBackgroundKey,
   CmsPage,
   PageBlock,
   PageBlockSubItem,
@@ -83,6 +85,12 @@ function darkenHex(hex: string, factor = 0.56): string {
   return `#${toHex(rgb[0])}${toHex(rgb[1])}${toHex(rgb[2])}`;
 }
 
+function hexToRgba(hex: string, alpha: number): string {
+  const rgb = parseHexRgb(hex);
+  if (!rgb) return hex;
+  return `rgba(${rgb[0]}, ${rgb[1]}, ${rgb[2]}, ${alpha})`;
+}
+
 function getContrastText(bgHex: string): string {
   return getRelativeLuminance(bgHex) > 0.38 ? '#1C1917' : '#FFFFFF';
 }
@@ -91,7 +99,9 @@ function getBlockTheme(block: PageBlock, settings: SiteSettings): BlockTheme {
   const bgKey = resolveBlockBackgroundKey(block);
   const accentKey: BrandAccentKey = block.accent || 'purple';
 
-  const bgMap: Record<BlockBackgroundKey, string> = {
+  const hasSiteBgImage = Boolean(settings.siteBackgroundUrl?.trim());
+  const solidBgMap: Record<BlockBackgroundKey, string> = {
+    site_bg: '#FAF8F5',
     white: '#FFFFFF',
     neutral: '#FAF8F5',
     cream: settings.creamColor,
@@ -109,8 +119,18 @@ function getBlockTheme(block: PageBlock, settings: SiteSettings): BlockTheme {
     cream: settings.creamColor,
   };
 
-  const bgHex = bgMap[bgKey] || '#FFFFFF';
-  const isDarkBg = getRelativeLuminance(bgHex) <= 0.38;
+  const solidBgHex = solidBgMap[bgKey] || '#FFFFFF';
+  const transparency = Math.max(
+    0,
+    Math.min(100, Number(settings.siteBackgroundTransparency ?? 16))
+  );
+  const alpha = Number(((100 - transparency) / 100).toFixed(2));
+  const bgHex = hasSiteBgImage
+    ? bgKey === 'site_bg'
+      ? `rgba(250, 248, 245, ${Math.min(alpha, 0.45)})`
+      : hexToRgba(solidBgHex, alpha)
+    : solidBgHex;
+  const isDarkBg = bgKey === 'site_bg' ? false : getRelativeLuminance(solidBgHex) <= 0.38;
   const accentRaw = accentMap[accentKey] || settings.primaryColor;
   const sameColor = (bgKey as string) === (accentKey as string);
 
@@ -166,6 +186,31 @@ function getBlockTheme(block: PageBlock, settings: SiteSettings): BlockTheme {
     buttonBg,
     buttonText,
     buttonBorderClass,
+  };
+}
+
+function getCardTheme(block: PageBlock, settings: SiteSettings) {
+  const cardBgKey: CardBackgroundKey = block.cardBackground || 'white';
+  const cardBgMap: Record<CardBackgroundKey, string> = {
+    white: '#FFFFFF',
+    neutral: '#FAF8F5',
+    cream: settings.creamColor,
+    purple: settings.primaryColor,
+    magenta: settings.secondaryColor,
+    orange: settings.accentColor,
+    teal: settings.tealColor,
+  };
+  const bgHex = cardBgMap[cardBgKey] || '#FFFFFF';
+  const isDark = getRelativeLuminance(bgHex) <= 0.38;
+  return {
+    cardBgKey,
+    bgHex,
+    isDark,
+    borderClass: isDark ? 'border-white/20' : 'border-stone-200',
+    dividerClass: isDark ? 'border-white/15' : 'border-stone-100',
+    titleClass: isDark ? 'text-white' : 'text-stone-900',
+    bodyClass: isDark ? 'text-white/90' : 'text-stone-600',
+    metaClass: isDark ? 'text-white/75' : 'text-stone-500',
   };
 }
 
@@ -243,10 +288,14 @@ const SingleBlock: React.FC<SingleBlockProps> = ({
     return sanitizeCustomHtml(block.body || '');
   }, [block.type, block.body]);
 
+  const sectionClass = `border-b border-stone-200 ${
+    settings.siteBackgroundUrl?.trim() ? 'backdrop-blur-[2px]' : ''
+  }`;
+
   if (block.type === 'hero') {
     const heroImage = (block.imageUrl || '').trim();
     return (
-      <section className="border-b border-stone-200" style={{ backgroundColor: theme.bgHex }}>
+      <section className={sectionClass} style={{ backgroundColor: theme.bgHex }}>
         <div
           className={`max-w-5xl mx-auto px-6 py-12 sm:py-16 lg:py-20 ${
             heroImage
@@ -307,8 +356,9 @@ const SingleBlock: React.FC<SingleBlockProps> = ({
 
   if (block.type === 'pillars') {
     const items = block.items || [];
+    const cardTheme = getCardTheme(block, settings);
     return (
-      <section className="border-b border-stone-200" style={{ backgroundColor: theme.bgHex }}>
+      <section className={sectionClass} style={{ backgroundColor: theme.bgHex }}>
         <div className="max-w-5xl mx-auto px-6 py-14 sm:py-18 space-y-10">
           <div className="max-w-2xl space-y-3">
             <div
@@ -345,27 +395,61 @@ const SingleBlock: React.FC<SingleBlockProps> = ({
                 settings.accentColor,
                 settings.tealColor,
               ];
-              const topColor =
+              const rawBarColor =
                 theme.accentKey === 'cream' ? palette[idx % palette.length] : theme.cardAccentColor;
+              const topColor = cardTheme.isDark
+                ? getRelativeLuminance(rawBarColor) > 0.38
+                  ? rawBarColor
+                  : settings.creamColor
+                : (cardTheme.cardBgKey as string) === (theme.accentKey as string)
+                  ? settings.primaryColor
+                  : rawBarColor;
+              const rawLink = (item.linkUrl || '').trim();
+              const isExternal = /^https?:\/\//i.test(rawLink);
+              const actionLabel = (item.linkLabel || '').trim() || 'Saiba mais';
               return (
                 <div
                   key={idx}
-                  className="bg-white border border-stone-200 rounded-xl p-5 flex flex-col justify-between space-y-4"
+                  className={`border rounded-xl p-5 flex flex-col justify-between space-y-4 ${cardTheme.borderClass}`}
+                  style={{ backgroundColor: cardTheme.bgHex }}
                 >
                   <div className="space-y-3">
                     <div
                       className="h-1 w-10 rounded-full"
                       style={{ backgroundColor: topColor }}
                     />
-                    {item.meta && (
-                      <p className="text-xs font-medium text-stone-500">{item.meta}</p>
-                    )}
-                    <h3 className="text-lg font-semibold text-stone-900">{item.title}</h3>
+                    <h3 className={`text-lg font-semibold ${cardTheme.titleClass}`}>{item.title}</h3>
                     <p
-                      className="text-sm text-stone-600 leading-relaxed [&_a]:underline [&_a]:font-medium"
+                      className={`text-sm leading-relaxed [&_a]:underline [&_a]:font-medium ${cardTheme.bodyClass}`}
                       dangerouslySetInnerHTML={{ __html: formatInlineRichText(item.description) }}
                     />
                   </div>
+                  {rawLink && (
+                    <div className={`pt-3 border-t ${cardTheme.dividerClass}`}>
+                      {isExternal ? (
+                        <a
+                          href={rawLink}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-flex items-center gap-1.5 text-xs font-semibold hover:underline underline-offset-4"
+                          style={{ color: topColor }}
+                        >
+                          <span>{actionLabel}</span>
+                          <ExternalLink className="w-3.5 h-3.5" />
+                        </a>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => onAction(rawLink)}
+                          className="inline-flex items-center gap-1.5 text-xs font-semibold hover:underline underline-offset-4"
+                          style={{ color: topColor }}
+                        >
+                          <span>{actionLabel}</span>
+                          <ArrowRight className="w-3.5 h-3.5" />
+                        </button>
+                      )}
+                    </div>
+                  )}
                 </div>
               );
             })}
@@ -391,6 +475,12 @@ const SingleBlock: React.FC<SingleBlockProps> = ({
 
   if (block.type === 'cards_grid') {
     const allItems = block.items || [];
+    const cardTheme = getCardTheme(block, settings);
+    const cardActionColor = cardTheme.isDark
+      ? settings.creamColor
+      : (cardTheme.cardBgKey as string) === (theme.accentKey as string)
+        ? settings.primaryColor
+        : theme.cardAccentColor;
     const filtered =
       selectedMetaFilter === 'all'
         ? allItems
@@ -403,10 +493,14 @@ const SingleBlock: React.FC<SingleBlockProps> = ({
         ? 'sm:grid-cols-2'
         : block.columns === 4
           ? 'sm:grid-cols-2 lg:grid-cols-4'
-          : 'sm:grid-cols-2 lg:grid-cols-3';
+          : block.columns === 5
+            ? 'sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-5'
+            : block.columns === 6
+              ? 'sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-6'
+              : 'sm:grid-cols-2 lg:grid-cols-3';
 
     return (
-      <section className="border-b border-stone-200" style={{ backgroundColor: theme.bgHex }}>
+      <section className={sectionClass} style={{ backgroundColor: theme.bgHex }}>
         <div className="max-w-5xl mx-auto px-6 py-14 sm:py-18 space-y-10">
           <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-6">
             <div className="max-w-2xl space-y-3">
@@ -492,51 +586,84 @@ const SingleBlock: React.FC<SingleBlockProps> = ({
                 const useContain =
                   block.imageFit === 'contain' ||
                   (!block.imageFit && /\/assets\/aistudio\/logo_/i.test(item.imageUrl || ''));
+                const rawLink = (item.linkUrl || '').trim();
+                const hasFullText = Boolean((item.fullText || '').trim());
+                const isExternal = /^https?:\/\//i.test(rawLink);
+                const isExpandable = hasFullText || (item.description || '').length > 160;
+                const isInteractive = isExpandable || Boolean(rawLink);
+                const actionLabel =
+                  (item.linkLabel || '').trim() || (hasFullText ? 'Ler mais' : 'Saiba mais');
+
                 return (
                   <article
                     key={idx}
                     onClick={() => {
-                      if (item.linkUrl && !item.fullText) {
-                        onAction(item.linkUrl);
+                      if (!isInteractive) return;
+                      if (rawLink && !hasFullText) {
+                        onAction(rawLink);
                       } else {
                         onSelectCard(item);
                       }
                     }}
-                    className="group bg-white border border-stone-200 rounded-xl overflow-hidden cursor-pointer hover:border-stone-300 transition-colors flex flex-col"
+                    className={`group border ${cardTheme.borderClass} rounded-xl overflow-hidden transition-colors flex flex-col ${
+                      isInteractive ? 'cursor-pointer hover:opacity-95' : ''
+                    }`}
+                    style={{ backgroundColor: cardTheme.bgHex }}
                   >
-                    <div className="relative aspect-[4/3] max-h-[280px] w-full overflow-hidden border-b border-stone-100 bg-white">
-                      <BrandImage
-                        src={item.imageUrl}
-                        alt={item.title}
-                        settings={settings}
-                        accent={theme.accentKey}
-                        titleFallback={item.meta || item.title}
-                        className={`absolute inset-0 w-full h-full ${
-                          useContain ? 'object-contain p-4' : 'object-cover'
-                        } group-hover:scale-[1.02] transition-transform duration-300`}
-                      />
-                    </div>
+                    {item.imageUrl?.trim() && (
+                      <div className={`relative aspect-[4/3] max-h-[280px] w-full overflow-hidden border-b ${cardTheme.dividerClass} bg-white`}>
+                        <BrandImage
+                          src={item.imageUrl}
+                          alt={item.title}
+                          hideWhenEmpty
+                          className={`absolute inset-0 w-full h-full ${
+                            useContain ? 'object-contain p-4' : 'object-cover'
+                          } group-hover:scale-[1.02] transition-transform duration-300`}
+                        />
+                      </div>
+                    )}
                     <div className="p-6 flex-1 flex flex-col justify-between space-y-4">
                       <div className="space-y-2.5">
                         {item.meta && (
-                          <p className="text-xs font-medium text-stone-500">{item.meta}</p>
+                          <p className={`text-xs font-medium ${cardTheme.metaClass}`}>{item.meta}</p>
                         )}
-                        <h3 className="text-lg font-semibold text-stone-900 leading-snug group-hover:underline underline-offset-4">
+                        <h3
+                          className={`text-lg font-semibold leading-snug ${cardTheme.titleClass} ${
+                            isInteractive ? 'group-hover:underline underline-offset-4' : ''
+                          }`}
+                        >
                           {item.title}
                         </h3>
                         <p
-                          className="text-sm text-stone-600 leading-relaxed line-clamp-3 [&_a]:underline [&_a]:font-medium"
+                          className={`text-sm leading-relaxed line-clamp-3 [&_a]:underline [&_a]:font-medium ${cardTheme.bodyClass}`}
                           dangerouslySetInnerHTML={{ __html: formatInlineRichText(item.description) }}
                         />
                       </div>
-                      <div className="pt-2 border-t border-stone-100 flex items-center justify-end text-xs">
-                        <span
-                          className="font-semibold inline-flex items-center gap-1"
-                          style={{ color: theme.cardAccentColor }}
-                        >
-                          Ler mais <ArrowRight className="w-3.5 h-3.5" />
-                        </span>
-                      </div>
+                      {isInteractive && (
+                        <div className={`pt-3 border-t ${cardTheme.dividerClass} flex items-center justify-end text-xs`}>
+                          {rawLink && !hasFullText && isExternal ? (
+                            <a
+                              href={rawLink}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              onClick={(e) => e.stopPropagation()}
+                              className="font-semibold inline-flex items-center gap-1.5 hover:underline underline-offset-4"
+                              style={{ color: cardActionColor }}
+                            >
+                              <span>{actionLabel}</span>
+                              <ExternalLink className="w-3.5 h-3.5" />
+                            </a>
+                          ) : (
+                            <span
+                              className="font-semibold inline-flex items-center gap-1.5"
+                              style={{ color: cardActionColor }}
+                            >
+                              <span>{actionLabel}</span>
+                              <ArrowRight className="w-3.5 h-3.5" />
+                            </span>
+                          )}
+                        </div>
+                      )}
                     </div>
                   </article>
                 );
@@ -564,10 +691,15 @@ const SingleBlock: React.FC<SingleBlockProps> = ({
 
   if (block.type === 'rich_text') {
     const paragraphs = (block.body || '').split(/\n+/).filter(Boolean);
+    const sectionImage = (block.imageUrl || '').trim();
     return (
-      <section className="border-b border-stone-200" style={{ backgroundColor: theme.bgHex }}>
-        <div className="max-w-5xl mx-auto px-6 py-14 sm:py-18 grid grid-cols-1 lg:grid-cols-12 gap-10 items-start">
-          <div className="lg:col-span-8 space-y-6">
+      <section className={sectionClass} style={{ backgroundColor: theme.bgHex }}>
+        <div
+          className={`max-w-5xl mx-auto px-6 py-14 sm:py-18 ${
+            sectionImage ? 'grid grid-cols-1 lg:grid-cols-12 gap-10 items-center' : ''
+          }`}
+        >
+          <div className={`${sectionImage ? 'lg:col-span-7' : 'max-w-3xl'} space-y-6`}>
             <div
               className="h-1 w-12 rounded-full"
               style={{ backgroundColor: theme.barColor }}
@@ -616,21 +748,9 @@ const SingleBlock: React.FC<SingleBlockProps> = ({
             )}
           </div>
 
-          <aside className="lg:col-span-4 bg-white border border-stone-200 rounded-2xl p-8 space-y-4">
-            <BrandImage
-              src={settings.logoVerticalUrl}
-              alt={settings.siteName}
-              settings={settings}
-              accent={theme.accentKey}
-              className="w-40 sm:w-48 max-h-48 mx-auto object-contain"
-            />
-            <div className="border-t border-stone-200 pt-4 text-center space-y-1">
-              <p className="font-brush text-2xl" style={{ color: theme.cardAccentColor }}>
-                {settings.tagline}
-              </p>
-              <p className="text-xs text-stone-500">{settings.subtitle}</p>
-            </div>
-          </aside>
+          {sectionImage && (
+            <HeroImageDisplay src={sectionImage} alt={block.heading || settings.siteName} />
+          )}
         </div>
       </section>
     );
@@ -643,10 +763,14 @@ const SingleBlock: React.FC<SingleBlockProps> = ({
         ? 'grid-cols-1 sm:grid-cols-2'
         : block.columns === 4
           ? 'grid-cols-2 sm:grid-cols-3 lg:grid-cols-4'
-          : 'grid-cols-1 sm:grid-cols-2 lg:grid-cols-3';
+          : block.columns === 5
+            ? 'grid-cols-2 sm:grid-cols-3 lg:grid-cols-5'
+            : block.columns === 6
+              ? 'grid-cols-2 sm:grid-cols-3 lg:grid-cols-6'
+              : 'grid-cols-2 lg:grid-cols-3';
 
     return (
-      <section className="border-b border-stone-200" style={{ backgroundColor: theme.bgHex }}>
+      <section className={sectionClass} style={{ backgroundColor: theme.bgHex }}>
         <div className="max-w-5xl mx-auto px-6 py-14 sm:py-18 space-y-10">
           <div className="max-w-2xl space-y-3">
             <div
@@ -680,48 +804,40 @@ const SingleBlock: React.FC<SingleBlockProps> = ({
               Nenhuma foto adicionada a esta galeria ainda.
             </div>
           ) : (
-            <div className={`grid ${colClass} gap-5 sm:gap-6`}>
+            <div className={`grid ${colClass} gap-4 sm:gap-5`}>
               {items.map((item, idx) => {
                 const useContain =
                   block.imageFit === 'contain' ||
                   (!block.imageFit && /\/assets\/aistudio\/logo_/i.test(item.imageUrl || ''));
+                const caption = (item.description || item.title || '').trim();
                 return (
                   <figure
                     key={idx}
                     onClick={() => setLightboxIndex(idx)}
-                    className="group bg-white border border-stone-200 rounded-xl overflow-hidden flex flex-col cursor-pointer hover:border-stone-300 transition-colors"
+                    className={`group relative rounded-xl overflow-hidden cursor-pointer border transition-all hover:shadow-md ${theme.borderClass} bg-stone-900/5`}
                   >
-                    <div className="relative w-full aspect-[4/3] max-h-[280px] bg-white border-b border-stone-100 overflow-hidden">
+                    <div className="relative w-full aspect-[4/3] overflow-hidden bg-white">
                       <BrandImage
                         src={item.imageUrl}
-                        alt={item.title}
+                        alt={caption || `Foto ${idx + 1}`}
                         settings={settings}
                         accent={theme.accentKey}
-                        titleFallback={item.meta || item.title}
+                        titleFallback={caption || `Foto ${idx + 1}`}
                         className={`absolute inset-0 w-full h-full ${
-                          useContain ? 'object-contain p-4 bg-transparent' : 'object-cover'
+                          useContain ? 'object-contain p-4 bg-white' : 'object-cover'
                         } group-hover:scale-[1.03] transition-transform duration-300`}
                       />
-                      <span className="absolute right-3 bottom-3 p-2 rounded-lg bg-stone-900/75 text-white opacity-0 group-hover:opacity-100 transition-opacity pointer-events-none">
+                      <span className="absolute right-3 top-3 p-2 rounded-lg bg-stone-900/70 text-white opacity-0 group-hover:opacity-100 transition-opacity pointer-events-none">
                         <Expand className="w-4 h-4" />
                       </span>
+                      {caption && (
+                        <figcaption className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-stone-950/80 via-stone-950/40 to-transparent px-4 pt-8 pb-3 text-white">
+                          <p className="text-xs sm:text-sm font-medium leading-snug line-clamp-2">
+                            {caption}
+                          </p>
+                        </figcaption>
+                      )}
                     </div>
-                    <figcaption className="p-4 sm:p-5 space-y-1 flex-1">
-                      {item.meta && (
-                        <p className="text-xs font-medium" style={{ color: theme.cardAccentColor }}>
-                          {item.meta}
-                        </p>
-                      )}
-                      <h3 className="text-base font-semibold text-stone-900 leading-snug">
-                        {item.title}
-                      </h3>
-                      {item.description && (
-                        <p
-                          className="text-sm text-stone-600 leading-relaxed line-clamp-3 [&_a]:underline [&_a]:font-medium"
-                          dangerouslySetInnerHTML={{ __html: formatInlineRichText(item.description) }}
-                        />
-                      )}
-                    </figcaption>
                   </figure>
                 );
               })}
@@ -750,7 +866,7 @@ const SingleBlock: React.FC<SingleBlockProps> = ({
       .filter((entry) => entry.parsed !== null);
 
     return (
-      <section className="border-b border-stone-200" style={{ backgroundColor: theme.bgHex }}>
+      <section className={sectionClass} style={{ backgroundColor: theme.bgHex }}>
         <div className="max-w-5xl mx-auto px-6 py-14 sm:py-18 space-y-10">
           <div className="max-w-2xl space-y-3">
             <div
@@ -851,7 +967,7 @@ const SingleBlock: React.FC<SingleBlockProps> = ({
 
   if (block.type === 'html_embed') {
     return (
-      <section className="border-b border-stone-200" style={{ backgroundColor: theme.bgHex }}>
+      <section className={sectionClass} style={{ backgroundColor: theme.bgHex }}>
         <div className="max-w-5xl mx-auto px-6 py-14 sm:py-18 space-y-6">
           {(block.subheading || block.heading) && (
             <div className="max-w-3xl space-y-3">
@@ -896,7 +1012,7 @@ const SingleBlock: React.FC<SingleBlockProps> = ({
 
   if (block.type === 'cta_banner') {
     return (
-      <section className="border-b border-stone-200" style={{ backgroundColor: theme.bgHex }}>
+      <section className={sectionClass} style={{ backgroundColor: theme.bgHex }}>
         <div className="max-w-5xl mx-auto px-6 py-14 sm:py-18">
           <div className="max-w-2xl space-y-4">
             {block.subheading && (
@@ -1021,8 +1137,12 @@ const ContactBlock: React.FC<{
     }
   };
 
+  const contactSectionClass = `border-b border-stone-200 ${
+    theme.bgKey === 'site_bg' && settings.siteBackgroundUrl?.trim() ? 'backdrop-blur-[2px]' : ''
+  }`;
+
   return (
-    <section className="border-b border-stone-200" style={{ backgroundColor: theme.bgHex }}>
+    <section className={contactSectionClass} style={{ backgroundColor: theme.bgHex }}>
       <div className="max-w-5xl mx-auto px-6 py-14 sm:py-18 grid grid-cols-1 lg:grid-cols-12 gap-10">
         <div className="lg:col-span-5 space-y-6">
           <div

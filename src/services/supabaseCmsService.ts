@@ -8,6 +8,7 @@ import {
   AdminUser,
   BlockBackgroundKey,
   BLUEPRINT_LIMITS,
+  CardBackgroundKey,
   CmsPage,
   ContactMessage,
   ContactMessageStatus,
@@ -21,6 +22,17 @@ import {
 type TableName = 'site_settings' | 'menus' | 'pages' | 'contact_messages' | 'admins';
 
 const VALID_BACKGROUNDS: ReadonlySet<BlockBackgroundKey> = new Set([
+  'site_bg',
+  'white',
+  'neutral',
+  'cream',
+  'purple',
+  'magenta',
+  'orange',
+  'teal',
+]);
+
+const VALID_CARD_BACKGROUNDS: ReadonlySet<CardBackgroundKey> = new Set([
   'white',
   'neutral',
   'cream',
@@ -50,12 +62,21 @@ function sanitizeBlocks(blocks: PageBlock[]): PageBlock[] {
     ...(block.background && VALID_BACKGROUNDS.has(block.background)
       ? { background: block.background }
       : {}),
+    ...(block.cardBackground && VALID_CARD_BACKGROUNDS.has(block.cardBackground)
+      ? { cardBackground: block.cardBackground }
+      : {}),
     accent: block.accent || 'purple',
     ctaLabel: clampString(block.ctaLabel, 60),
     ctaUrl: clampString(block.ctaUrl, 200),
     imageUrl: clampString(block.imageUrl, BLUEPRINT_LIMITS.urlMax),
     videoUrl: clampString(block.videoUrl, 300),
-    columns: block.columns === 2 || block.columns === 4 ? block.columns : 3,
+    columns:
+      block.columns === 2 ||
+      block.columns === 4 ||
+      block.columns === 5 ||
+      block.columns === 6
+        ? block.columns
+        : 3,
     imageFit: block.imageFit === 'contain' ? 'contain' : 'cover',
     items: (block.items || []).slice(0, 18).map((item) => ({
       title: clampString(item.title, 120),
@@ -64,6 +85,7 @@ function sanitizeBlocks(blocks: PageBlock[]): PageBlock[] {
       imageUrl: clampString(item.imageUrl, 500),
       fullText: clampString(item.fullText, 4000),
       linkUrl: clampString(item.linkUrl, 300),
+      linkLabel: clampString(item.linkLabel, 60),
     })),
   }));
 }
@@ -128,11 +150,15 @@ interface SiteSettingsRow {
   logo_footer_url: string;
   logo_vertical_url: string;
   favicon_url: string;
+  site_background_url?: string;
   primary_color: string;
   secondary_color: string;
   accent_color: string;
   teal_color: string;
   cream_color: string;
+  header_color?: string;
+  footer_color?: string;
+  site_background_transparency?: number;
   contact_email: string;
   contact_phone: string;
   location_text: string;
@@ -155,11 +181,18 @@ function mapSettingsRow(row: SiteSettingsRow): SiteSettings {
     logoFooterUrl: row.logo_footer_url ?? '',
     logoVerticalUrl: row.logo_vertical_url ?? '',
     faviconUrl: row.favicon_url || DEFAULT_SITE_SETTINGS.faviconUrl,
+    siteBackgroundUrl: row.site_background_url ?? '',
     primaryColor: row.primary_color || DEFAULT_SITE_SETTINGS.primaryColor,
     secondaryColor: row.secondary_color || DEFAULT_SITE_SETTINGS.secondaryColor,
     accentColor: row.accent_color || DEFAULT_SITE_SETTINGS.accentColor,
     tealColor: row.teal_color || DEFAULT_SITE_SETTINGS.tealColor,
     creamColor: row.cream_color || DEFAULT_SITE_SETTINGS.creamColor,
+    headerColor: row.header_color || row.cream_color || DEFAULT_SITE_SETTINGS.headerColor,
+    footerColor: row.footer_color || DEFAULT_SITE_SETTINGS.footerColor,
+    siteBackgroundTransparency:
+      typeof row.site_background_transparency === 'number'
+        ? Math.max(0, Math.min(100, Math.round(row.site_background_transparency)))
+        : DEFAULT_SITE_SETTINGS.siteBackgroundTransparency,
     contactEmail: row.contact_email ?? '',
     contactPhone: row.contact_phone ?? '',
     locationText: row.location_text ?? '',
@@ -441,11 +474,18 @@ export async function saveSiteSettingsSupabase(
     logo_footer_url: clampString(settings.logoFooterUrl, BLUEPRINT_LIMITS.urlMax),
     logo_vertical_url: clampString(settings.logoVerticalUrl, BLUEPRINT_LIMITS.urlMax),
     favicon_url: clampString(settings.faviconUrl, BLUEPRINT_LIMITS.urlMax),
+    site_background_url: clampString(settings.siteBackgroundUrl, BLUEPRINT_LIMITS.urlMax),
     primary_color: normalizeColor(settings.primaryColor, '#4A1D51'),
     secondary_color: normalizeColor(settings.secondaryColor, '#B0366D'),
     accent_color: normalizeColor(settings.accentColor, '#F28C28'),
     teal_color: normalizeColor(settings.tealColor, '#2E8B8E'),
     cream_color: normalizeColor(settings.creamColor, '#F5E7D9'),
+    header_color: normalizeColor(settings.headerColor, '#F5E7D9'),
+    footer_color: normalizeColor(settings.footerColor, '#FFFFFF'),
+    site_background_transparency: Math.max(
+      0,
+      Math.min(100, Math.round(Number(settings.siteBackgroundTransparency ?? 16) || 0))
+    ),
     contact_email: clampString(settings.contactEmail, BLUEPRINT_LIMITS.contactEmailMax),
     contact_phone: clampString(settings.contactPhone, 40),
     location_text: clampString(settings.locationText, 160),

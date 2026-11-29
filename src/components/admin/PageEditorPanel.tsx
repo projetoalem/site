@@ -4,10 +4,13 @@ import {
   ArrowDown,
   ArrowUp,
   CheckCircle2,
+  Edit3,
   Eye,
   FileText,
+  Monitor,
   Plus,
   Save,
+  Smartphone,
   Trash2,
   Video,
   X,
@@ -18,6 +21,7 @@ import {
   BlockBackgroundKey,
   BlockType,
   BrandAccentKey,
+  CardBackgroundKey,
   CmsPage,
   PageBlock,
   PageBlockSubItem,
@@ -26,7 +30,10 @@ import {
   SiteSettings,
   sanitizeSlug,
 } from '../../types/cms';
+import { isSupabaseConfigured } from '../../supabase';
 import { parseVideoEmbedUrl } from '../../utils/mediaAndSanitize';
+import { CardDetailModal } from '../CardDetailModal';
+import { PageBlockRenderer } from '../PageBlockRenderer';
 import { ImageUploadField } from './ImageUploadField';
 import { RichTextEditorField } from './RichTextEditorField';
 
@@ -72,6 +79,7 @@ const createEmptyBlock = (type: BlockType): PageBlock => ({
           type === 'contact_section'
         ? 'neutral'
         : 'white',
+  cardBackground: 'white',
   accent: type === 'cta_banner' ? 'orange' : 'purple',
   ctaLabel: type === 'hero' || type === 'cta_banner' ? 'Saiba mais' : '',
   ctaUrl: type === 'hero' || type === 'cta_banner' ? 'contato' : '',
@@ -85,15 +93,16 @@ const createEmptyBlock = (type: BlockType): PageBlock => ({
           {
             title:
               type === 'pillars'
-                ? '01. Novo Pilar'
+                ? '01. Novo Cartão'
                 : type === 'gallery'
-                  ? 'Registro da Oficina'
+                  ? ''
                   : 'Novo Destaque',
-            description: 'Descrição resumida exibida no cartão.',
-            meta: type === 'cards_grid' ? 'Arte · 2026' : 'Categoria',
+            description: type === 'gallery' ? '' : 'Descrição resumida exibida no cartão.',
+            meta: type === 'cards_grid' ? 'Arte · 2026' : '',
             imageUrl: '',
             fullText: '',
             linkUrl: '',
+            linkLabel: '',
           },
         ]
       : [],
@@ -121,8 +130,16 @@ export const PageEditorPanel: React.FC<PageEditorPanelProps> = ({
   const [notice, setNotice] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [newBlockType, setNewBlockType] = useState<BlockType>('rich_text');
+  const [editorViewMode, setEditorViewMode] = useState<'edit' | 'preview'>('edit');
+  const [previewDevice, setPreviewDevice] = useState<'desktop' | 'mobile'>('desktop');
+  const [previewCard, setPreviewCard] = useState<PageBlockSubItem | null>(null);
+  const [previewLinkNotice, setPreviewLinkNotice] = useState<string | null>(null);
+  const [itemActionModes, setItemActionModes] = useState<
+    Record<string, 'none' | 'page' | 'external'>
+  >({});
 
   const backgroundOptions: Array<{ key: BlockBackgroundKey; label: string; hex: string }> = [
+    { key: 'site_bg', label: 'Imagem do Site', hex: '#FAF8F5' },
     { key: 'white', label: 'Branco', hex: '#FFFFFF' },
     { key: 'neutral', label: 'Off-White', hex: '#FAF8F5' },
     { key: 'cream', label: 'Creme', hex: settings.creamColor },
@@ -143,6 +160,9 @@ export const PageEditorPanel: React.FC<PageEditorPanelProps> = ({
     setIsNew(true);
     setNotice(null);
     setErrorMsg(null);
+    setEditorViewMode('edit');
+    setPreviewLinkNotice(null);
+    setItemActionModes({});
     setEditingPage({
       id: '',
       slug: '',
@@ -158,6 +178,9 @@ export const PageEditorPanel: React.FC<PageEditorPanelProps> = ({
     setIsNew(false);
     setNotice(null);
     setErrorMsg(null);
+    setEditorViewMode('edit');
+    setPreviewLinkNotice(null);
+    setItemActionModes({});
     setEditingPage(JSON.parse(JSON.stringify(page)) as CmsPage);
   };
 
@@ -178,11 +201,11 @@ export const PageEditorPanel: React.FC<PageEditorPanelProps> = ({
         uid,
         isNew
       );
-      setNotice('Página salva no Firestore com sucesso.');
+      setNotice('Página salva no banco de dados com sucesso.');
       setEditingPage(null);
     } catch (err) {
       setErrorMsg(
-        err instanceof Error ? err.message : 'Não foi possível salvar a página no Firestore.'
+        err instanceof Error ? err.message : 'Não foi possível salvar a página no banco de dados.'
       );
     } finally {
       setSaving(false);
@@ -242,12 +265,18 @@ export const PageEditorPanel: React.FC<PageEditorPanelProps> = ({
       items: [
         ...block.items,
         {
-          title: block.type === 'video_embed' ? 'Vídeo Complementar' : 'Novo item',
+          title:
+            block.type === 'video_embed'
+              ? 'Vídeo Complementar'
+              : block.type === 'gallery'
+                ? ''
+                : 'Novo item',
           description: '',
           meta: '',
           imageUrl: '',
           fullText: '',
           linkUrl: '',
+          linkLabel: '',
         },
       ],
     });
@@ -256,12 +285,36 @@ export const PageEditorPanel: React.FC<PageEditorPanelProps> = ({
   const removeSubItem = (blockIndex: number, itemIndex: number) => {
     if (!editingPage) return;
     const block = editingPage.blocks[blockIndex];
+    setItemActionModes((prev) => {
+      const next = { ...prev };
+      Object.keys(next).forEach((key) => {
+        if (key.startsWith(`${block.id}-`)) {
+          delete next[key];
+        }
+      });
+      return next;
+    });
     updateBlock(blockIndex, {
       items: block.items.filter((_, idx) => idx !== itemIndex),
     });
   };
 
   if (editingPage) {
+    const rawSiteBg = (settings.siteBackgroundUrl || '').trim();
+    const allowBlobPreview = import.meta.env.DEV && !isSupabaseConfigured;
+    const safeSiteBg =
+      rawSiteBg &&
+      (/^https?:\/\//i.test(rawSiteBg) ||
+        rawSiteBg.startsWith('/') ||
+        (allowBlobPreview && rawSiteBg.startsWith('blob:')))
+        ? encodeURI(rawSiteBg).replace(/"/g, '%22')
+        : '';
+    const availablePages = [...pages].sort((a, b) => a.title.localeCompare(b.title));
+    const cardBackgroundOptions: Array<{ key: CardBackgroundKey; label: string; hex: string }> =
+      backgroundOptions.filter((opt): opt is { key: CardBackgroundKey; label: string; hex: string } =>
+        opt.key !== 'site_bg'
+      );
+
     return (
       <form onSubmit={handleSave} className="space-y-6">
         <div className="flex flex-wrap items-center justify-between gap-4 bg-white border border-stone-200 rounded-xl p-5">
@@ -270,10 +323,42 @@ export const PageEditorPanel: React.FC<PageEditorPanelProps> = ({
               {isNew ? 'Nova Página Modular' : `Editando: ${editingPage.title}`}
             </h2>
             <p className="text-xs text-stone-500">
-              Monte a estrutura da página adicionando e ordenando blocos de conteúdo.
+              Monte os blocos e alterne para Visualizar para conferir o resultado antes de salvar.
             </p>
           </div>
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="inline-flex items-center p-1 bg-stone-100 rounded-lg border border-stone-200 mr-1">
+              <button
+                type="button"
+                onClick={() => {
+                  setEditorViewMode('edit');
+                  setPreviewLinkNotice(null);
+                }}
+                className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-md transition-colors ${
+                  editorViewMode === 'edit'
+                    ? 'bg-white text-stone-900 shadow-xs'
+                    : 'text-stone-600 hover:text-stone-900'
+                }`}
+              >
+                <Edit3 className="w-3.5 h-3.5" />
+                Editar Blocos
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setEditorViewMode('preview');
+                  setPreviewLinkNotice(null);
+                }}
+                className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-md transition-colors ${
+                  editorViewMode === 'preview'
+                    ? 'bg-white text-[#4A1D51] shadow-xs'
+                    : 'text-stone-600 hover:text-stone-900'
+                }`}
+              >
+                <Eye className="w-3.5 h-3.5" />
+                Visualizar
+              </button>
+            </div>
             <button
               type="button"
               onClick={() => setEditingPage(null)}
@@ -300,6 +385,87 @@ export const PageEditorPanel: React.FC<PageEditorPanelProps> = ({
           </div>
         )}
 
+        {editorViewMode === 'preview' ? (
+          <div className="space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-3 bg-white border border-stone-200 rounded-xl px-4 py-3">
+              <div className="text-xs text-stone-600">
+                <span className="font-semibold text-stone-900">Pré-visualização ao vivo</span>{' '}
+                — inclui alterações ainda não salvas ({editingPage.blocks.length} blocos)
+              </div>
+              <div className="inline-flex items-center p-1 bg-stone-100 rounded-lg border border-stone-200">
+                <button
+                  type="button"
+                  onClick={() => setPreviewDevice('desktop')}
+                  className={`inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-medium rounded-md transition-colors ${
+                    previewDevice === 'desktop'
+                      ? 'bg-white text-stone-900 shadow-xs'
+                      : 'text-stone-600 hover:text-stone-900'
+                  }`}
+                >
+                  <Monitor className="w-3.5 h-3.5" />
+                  Computador
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setPreviewDevice('mobile')}
+                  className={`inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-medium rounded-md transition-colors ${
+                    previewDevice === 'mobile'
+                      ? 'bg-white text-stone-900 shadow-xs'
+                      : 'text-stone-600 hover:text-stone-900'
+                  }`}
+                >
+                  <Smartphone className="w-3.5 h-3.5" />
+                  Celular
+                </button>
+              </div>
+            </div>
+
+            {previewLinkNotice && (
+              <div className="flex items-center justify-between gap-2 p-3 bg-sky-50 border border-sky-200 rounded-lg text-xs text-sky-900">
+                <span>{previewLinkNotice}</span>
+                <button
+                  type="button"
+                  onClick={() => setPreviewLinkNotice(null)}
+                  className="text-sky-700 hover:underline font-medium shrink-0"
+                >
+                  Fechar aviso
+                </button>
+              </div>
+            )}
+
+            <div className="bg-stone-200/70 border border-stone-300 rounded-2xl p-2 sm:p-4 overflow-x-auto">
+              <div
+                className={`mx-auto bg-[#FAF8F5] text-[#1C1917] rounded-xl overflow-hidden border border-stone-200 shadow-sm transition-all ${
+                  previewDevice === 'mobile' ? 'max-w-[390px]' : 'w-full'
+                } ${safeSiteBg ? 'bg-cover bg-center' : ''}`}
+                style={safeSiteBg ? { backgroundImage: `url("${safeSiteBg}")` } : undefined}
+              >
+                <PageBlockRenderer
+                  page={editingPage}
+                  settings={settings}
+                  onNavigatePage={(targetSlug) =>
+                    setPreviewLinkNotice(
+                      `Clique em botão/cartão detectado: destino configurado para a página "/${targetSlug}". (Na pré-visualização você permanece no editor para não perder alterações.)`
+                    )
+                  }
+                  onSelectCard={setPreviewCard}
+                />
+              </div>
+            </div>
+
+            <CardDetailModal
+              item={previewCard}
+              settings={settings}
+              onClose={() => setPreviewCard(null)}
+              onNavigatePage={(targetSlug) =>
+                setPreviewLinkNotice(
+                  `Botão do cartão configurado para a página "/${targetSlug}".`
+                )
+              }
+            />
+          </div>
+        ) : (
+          <>
         {/* Page Metadata */}
         <div className="bg-white border border-stone-200 rounded-xl p-6 grid grid-cols-1 md:grid-cols-2 gap-4">
           <div>
@@ -363,6 +529,68 @@ export const PageEditorPanel: React.FC<PageEditorPanelProps> = ({
               className="w-full px-3 py-2 text-sm border border-stone-300 rounded-lg"
             />
           </div>
+          <div className="md:col-span-2 pt-2 border-t border-stone-100 flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <p className="text-xs font-semibold text-stone-700">
+                Aplicar fundo em toda a página (opcional)
+              </p>
+              <p className="text-[11px] text-stone-500">
+                {(() => {
+                  const resolved = editingPage.blocks.map((b) => resolveBlockBackgroundKey(b));
+                  const uniform =
+                    resolved.length > 0 && resolved.every((bg) => bg === resolved[0])
+                      ? resolved[0]
+                      : null;
+                  if (uniform) {
+                    const label = backgroundOptions.find((o) => o.key === uniform)?.label || uniform;
+                    return `Todos os blocos estão usando "${label}" (você também pode personalizar cada bloco abaixo).`;
+                  }
+                  return 'Blocos com cores mistas abaixo. Clique em uma opção para aplicar a mesma cor/fundo em todos os blocos.';
+                })()}
+              </p>
+            </div>
+            <div className="flex flex-wrap items-center gap-1.5">
+              {backgroundOptions.map((opt) => {
+                const resolved = editingPage.blocks.map((b) => resolveBlockBackgroundKey(b));
+                const uniform =
+                  resolved.length > 0 && resolved.every((bg) => bg === resolved[0])
+                    ? resolved[0]
+                    : null;
+                const isSelected = uniform === opt.key;
+                return (
+                  <button
+                    key={opt.key}
+                    type="button"
+                    onClick={() =>
+                      setEditingPage({
+                        ...editingPage,
+                        blocks: editingPage.blocks.map((b) => ({ ...b, background: opt.key })),
+                      })
+                    }
+                    className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium rounded-lg border transition-colors ${
+                      isSelected
+                        ? 'border-stone-900 bg-stone-900 text-white'
+                        : 'border-stone-200 bg-stone-50 text-stone-700 hover:bg-stone-100'
+                    }`}
+                  >
+                    <span
+                      className="w-3 h-3 rounded-full border border-stone-300 shrink-0"
+                      style={
+                        opt.key === 'site_bg' && settings.siteBackgroundUrl?.trim()
+                          ? {
+                              backgroundImage: `url("${encodeURI(settings.siteBackgroundUrl.trim()).replace(/"/g, '%22')}")`,
+                              backgroundSize: 'cover',
+                              backgroundPosition: 'center',
+                            }
+                          : { backgroundColor: opt.hex }
+                      }
+                    />
+                    <span>{opt.label}</span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
         </div>
 
         {/* Modular Block Builder */}
@@ -414,13 +642,32 @@ export const PageEditorPanel: React.FC<PageEditorPanelProps> = ({
             const supportsGridOptions = block.type === 'gallery' || block.type === 'cards_grid';
 
             const currentBgKey = resolveBlockBackgroundKey(block);
-            const currentBgHex =
-              backgroundOptions.find((o) => o.key === currentBgKey)?.hex || '#FFFFFF';
+            const hasSiteBg = Boolean(settings.siteBackgroundUrl?.trim());
+            const transparency = Math.max(
+              0,
+              Math.min(100, Number(settings.siteBackgroundTransparency ?? 16))
+            );
+            const alpha = Number(((100 - transparency) / 100).toFixed(2));
+            const rawSolidHex =
+              currentBgKey === 'site_bg'
+                ? '#FAF8F5'
+                : backgroundOptions.find((o) => o.key === currentBgKey)?.hex || '#FFFFFF';
+            const currentBgHex = hasSiteBg
+              ? (() => {
+                  const clean = rawSolidHex.replace('#', '');
+                  const r = parseInt(clean.slice(0, 2), 16);
+                  const g = parseInt(clean.slice(2, 4), 16);
+                  const b = parseInt(clean.slice(4, 6), 16);
+                  const effectiveAlpha =
+                    currentBgKey === 'site_bg' ? Math.min(alpha, 0.45) : alpha;
+                  return `rgba(${r}, ${g}, ${b}, ${effectiveAlpha})`;
+                })()
+              : rawSolidHex;
             const currentAccentKey: BrandAccentKey =
               block.accent === 'cream' ? 'purple' : block.accent || 'purple';
             const currentAccentHex =
               accentOptions.find((o) => o.key === currentAccentKey)?.hex || settings.primaryColor;
-            const previewBgIsDark = isDarkHexSimple(currentBgHex);
+            const previewBgIsDark = currentBgKey === 'site_bg' ? false : isDarkHexSimple(rawSolidHex);
             const previewBtnIsDark = isDarkHexSimple(currentAccentHex);
 
             return (
@@ -521,11 +768,11 @@ export const PageEditorPanel: React.FC<PageEditorPanelProps> = ({
                   />
                 )}
 
-                {block.type === 'hero' && (
+                {(block.type === 'hero' || block.type === 'rich_text') && (
                   <div className="p-4 bg-stone-50 border border-stone-200 rounded-xl space-y-2">
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <span className="text-xs font-semibold text-stone-700">
-                        Imagem da Capa (Opcional — respeita transparência PNG)
+                        Imagem da Seção (Opcional — respeita transparência PNG)
                       </span>
                       {block.imageUrl && (
                         <button
@@ -542,10 +789,10 @@ export const PageEditorPanel: React.FC<PageEditorPanelProps> = ({
                       label=""
                       value={block.imageUrl || ''}
                       onChange={(url) => updateBlock(idx, { imageUrl: url })}
-                      placeholder="https://... ou envie um PNG transparente / foto para a capa"
+                      placeholder="https://... ou envie um PNG transparente / foto para a seção"
                     />
                     <p className="text-[11px] text-stone-500">
-                      Se deixar vazio, a capa exibe apenas o título, texto e botões. Imagens PNG transparentes aparecem diretamente sobre a cor de fundo da seção.
+                      Se deixar vazio, a seção exibe apenas o texto e botões (sem nenhuma imagem automática). Imagens PNG transparentes aparecem diretamente sobre o fundo da seção.
                     </p>
                   </div>
                 )}
@@ -603,7 +850,15 @@ export const PageEditorPanel: React.FC<PageEditorPanelProps> = ({
                             >
                               <span
                                 className="w-3.5 h-3.5 rounded-full border border-stone-300 shrink-0"
-                                style={{ backgroundColor: opt.hex }}
+                                style={
+                                  opt.key === 'site_bg' && settings.siteBackgroundUrl?.trim()
+                                    ? {
+                                        backgroundImage: `url("${encodeURI(settings.siteBackgroundUrl.trim()).replace(/"/g, '%22')}")`,
+                                        backgroundSize: 'cover',
+                                        backgroundPosition: 'center',
+                                      }
+                                    : { backgroundColor: opt.hex }
+                                }
                               />
                               <span>{opt.label}</span>
                             </button>
@@ -642,10 +897,47 @@ export const PageEditorPanel: React.FC<PageEditorPanelProps> = ({
                     </div>
                   </div>
 
+                  {(block.type === 'pillars' || block.type === 'cards_grid') && (
+                    <div>
+                      <label className="block text-xs font-semibold text-stone-700 mb-2">
+                        3. Cor dos Cartões (padrão: Branco)
+                      </label>
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        {cardBackgroundOptions.map((opt) => {
+                          const selected = (block.cardBackground || 'white') === opt.key;
+                          return (
+                            <button
+                              key={opt.key}
+                              type="button"
+                              onClick={() => updateBlock(idx, { cardBackground: opt.key })}
+                              className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium rounded-lg border transition-colors ${
+                                selected
+                                  ? 'border-stone-900 bg-stone-900 text-white'
+                                  : 'border-stone-200 bg-white text-stone-700 hover:bg-stone-100'
+                              }`}
+                            >
+                              <span
+                                className="w-3.5 h-3.5 rounded-full border border-stone-300 shrink-0"
+                                style={{ backgroundColor: opt.hex }}
+                              />
+                              <span>{opt.label}</span>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  )}
+
                   {/* Mini Live Visual Preview of Background + Button/Details */}
                   <div
-                    className="rounded-lg border border-stone-200 px-4 py-3 flex flex-wrap items-center justify-between gap-3"
-                    style={{ backgroundColor: currentBgHex }}
+                    className="rounded-lg border border-stone-200 px-4 py-3 flex flex-wrap items-center justify-between gap-3 bg-cover bg-center"
+                    style={
+                      hasSiteBg
+                        ? {
+                            backgroundImage: `linear-gradient(${currentBgHex}, ${currentBgHex}), url("${encodeURI(settings.siteBackgroundUrl!.trim()).replace(/"/g, '%22')}")`,
+                          }
+                        : { backgroundColor: currentBgHex }
+                    }
                   >
                     <div className="flex items-center gap-3 min-w-0">
                       <span
@@ -700,7 +992,7 @@ export const PageEditorPanel: React.FC<PageEditorPanelProps> = ({
                             value={block.columns || 3}
                             onChange={(e) =>
                               updateBlock(idx, {
-                                columns: Number(e.target.value) as 2 | 3 | 4,
+                                columns: Number(e.target.value) as 2 | 3 | 4 | 5 | 6,
                               })
                             }
                             className="w-full px-3 py-1.5 text-sm border border-stone-300 rounded-lg bg-white"
@@ -708,6 +1000,8 @@ export const PageEditorPanel: React.FC<PageEditorPanelProps> = ({
                             <option value={2}>2 Colunas</option>
                             <option value={3}>3 Colunas</option>
                             <option value={4}>4 Colunas</option>
+                            <option value={5}>5 Colunas</option>
+                            <option value={6}>6 Colunas</option>
                           </select>
                         </div>
                         <div>
@@ -794,6 +1088,54 @@ export const PageEditorPanel: React.FC<PageEditorPanelProps> = ({
                           block.type === 'video_embed' && sub.linkUrl
                             ? parseVideoEmbedUrl(sub.linkUrl)
                             : null;
+
+                        if (block.type === 'gallery') {
+                          return (
+                            <div
+                              key={subIdx}
+                              className="p-3.5 bg-stone-50 border border-stone-200 rounded-lg space-y-2.5"
+                            >
+                              <div className="flex items-center justify-between gap-2">
+                                <span className="text-xs font-semibold text-stone-700">
+                                  Foto #{subIdx + 1}
+                                </span>
+                                <button
+                                  type="button"
+                                  onClick={() => removeSubItem(idx, subIdx)}
+                                  className="p-1 text-rose-700 hover:bg-rose-100 rounded"
+                                  title="Remover foto"
+                                >
+                                  <Trash2 className="w-3.5 h-3.5" />
+                                </button>
+                              </div>
+
+                              <ImageUploadField
+                                label=""
+                                value={sub.imageUrl}
+                                onChange={(url) =>
+                                  updateSubItem(idx, subIdx, { imageUrl: url })
+                                }
+                                placeholder="URL da foto ou envie um arquivo"
+                              />
+
+                              <input
+                                type="text"
+                                maxLength={240}
+                                placeholder="Legenda da foto (opcional)"
+                                value={sub.description || sub.title}
+                                onChange={(e) =>
+                                  updateSubItem(idx, subIdx, {
+                                    description: e.target.value,
+                                    title: '',
+                                    meta: '',
+                                  })
+                                }
+                                className="w-full px-2.5 py-1.5 text-xs border border-stone-300 rounded bg-white"
+                              />
+                            </div>
+                          );
+                        }
+
                         return (
                           <div
                             key={subIdx}
@@ -818,27 +1160,21 @@ export const PageEditorPanel: React.FC<PageEditorPanelProps> = ({
                               </button>
                             </div>
 
-                            <input
-                              type="text"
-                              placeholder={
-                                block.type === 'gallery'
-                                  ? 'Tag / Ano (opcional)'
-                                  : 'Categoria / Data (ex.: Arte · Março 2026)'
-                              }
-                              value={sub.meta}
-                              onChange={(e) => updateSubItem(idx, subIdx, { meta: e.target.value })}
-                              className="w-full px-2.5 py-1.5 text-xs border border-stone-300 rounded bg-white"
-                            />
+                            {block.type === 'cards_grid' && (
+                              <input
+                                type="text"
+                                placeholder="Categoria / Data (ex.: Arte · Março 2026)"
+                                value={sub.meta}
+                                onChange={(e) => updateSubItem(idx, subIdx, { meta: e.target.value })}
+                                className="w-full px-2.5 py-1.5 text-xs border border-stone-300 rounded bg-white"
+                              />
+                            )}
 
                             <RichTextEditorField
                               rows={2}
                               maxLength={400}
                               showLegend={false}
-                              placeholder={
-                                block.type === 'gallery'
-                                  ? 'Legenda da foto (aceita **negrito**, *itálico*)'
-                                  : 'Resumo exibido no cartão (aceita **negrito**, *itálico*)'
-                              }
+                              placeholder="Resumo exibido no cartão (aceita **negrito**, *itálico*)"
                               value={sub.description}
                               onChange={(next) =>
                                 updateSubItem(idx, subIdx, { description: next })
@@ -872,30 +1208,140 @@ export const PageEditorPanel: React.FC<PageEditorPanelProps> = ({
                             )}
 
                             {block.type === 'cards_grid' && (
-                              <>
-                                <RichTextEditorField
-                                  rows={3}
-                                  maxLength={4000}
-                                  placeholder="Texto completo ao clicar no cartão (opcional)"
-                                  value={sub.fullText || ''}
-                                  onChange={(next) =>
-                                    updateSubItem(idx, subIdx, { fullText: next })
-                                  }
-                                  className="w-full px-2.5 py-1.5 text-xs border border-stone-300 rounded bg-white"
-                                />
-                                <input
-                                  type="text"
-                                  placeholder="Link externo ou slug ao clicar (se não usar texto completo)"
-                                  value={sub.linkUrl || ''}
-                                  onChange={(e) =>
-                                    updateSubItem(idx, subIdx, { linkUrl: e.target.value })
-                                  }
-                                  className="w-full px-2.5 py-1.5 text-xs border border-stone-300 rounded bg-white"
-                                />
-                              </>
+                              <RichTextEditorField
+                                rows={3}
+                                maxLength={4000}
+                                placeholder="Texto completo ao abrir o cartão em modal (opcional)"
+                                value={sub.fullText || ''}
+                                onChange={(next) =>
+                                  updateSubItem(idx, subIdx, { fullText: next })
+                                }
+                                className="w-full px-2.5 py-1.5 text-xs border border-stone-300 rounded bg-white"
+                              />
                             )}
 
-                            {(block.type === 'gallery' || block.type === 'cards_grid') && (
+                            {(block.type === 'pillars' || block.type === 'cards_grid') && (() => {
+                              const modeKey = `${block.id}-${subIdx}`;
+                              const rawLink = (sub.linkUrl || '').trim();
+                              const inferredMode: 'none' | 'page' | 'external' = rawLink
+                                ? /^https?:\/\//i.test(rawLink)
+                                  ? 'external'
+                                  : 'page'
+                                : 'none';
+                              const actionMode = itemActionModes[modeKey] ?? inferredMode;
+
+                              return (
+                                <div className="p-2.5 bg-white border border-stone-200 rounded-lg space-y-2">
+                                  <div className="flex items-center justify-between gap-2">
+                                    <span className="text-[11px] font-semibold text-stone-700">
+                                      Botão de ação (opcional)
+                                    </span>
+                                    <select
+                                      value={actionMode}
+                                      onChange={(e) => {
+                                        const nextMode = e.target.value as
+                                          | 'none'
+                                          | 'page'
+                                          | 'external';
+                                        setItemActionModes((prev) => ({
+                                          ...prev,
+                                          [modeKey]: nextMode,
+                                        }));
+                                        if (nextMode === 'none') {
+                                          updateSubItem(idx, subIdx, {
+                                            linkUrl: '',
+                                            linkLabel: '',
+                                          });
+                                        } else if (nextMode === 'page') {
+                                          const defaultSlug =
+                                            availablePages[0]?.slug || 'home';
+                                          const keepSlug =
+                                            rawLink && !/^https?:\/\//i.test(rawLink)
+                                              ? rawLink
+                                              : defaultSlug;
+                                          updateSubItem(idx, subIdx, {
+                                            linkUrl: keepSlug,
+                                            linkLabel: sub.linkLabel || 'Saiba mais',
+                                          });
+                                        } else {
+                                          const keepExternal = /^https?:\/\//i.test(rawLink)
+                                            ? rawLink
+                                            : '';
+                                          updateSubItem(idx, subIdx, {
+                                            linkUrl: keepExternal,
+                                            linkLabel: sub.linkLabel || 'Acessar',
+                                          });
+                                        }
+                                      }}
+                                      className="px-2 py-1 text-[11px] border border-stone-300 rounded bg-white"
+                                    >
+                                      <option value="none">Sem botão</option>
+                                      <option value="page">Página do site</option>
+                                      <option value="external">Link externo</option>
+                                    </select>
+                                  </div>
+
+                                  {actionMode !== 'none' && (
+                                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                                      <input
+                                        type="text"
+                                        maxLength={60}
+                                        placeholder="Texto do botão (ex.: Saiba mais)"
+                                        value={sub.linkLabel || ''}
+                                        onChange={(e) =>
+                                          updateSubItem(idx, subIdx, {
+                                            linkLabel: e.target.value,
+                                          })
+                                        }
+                                        className="w-full px-2.5 py-1.5 text-xs border border-stone-300 rounded bg-white"
+                                      />
+                                      {actionMode === 'page' ? (
+                                        <select
+                                          value={
+                                            availablePages.some((p) => p.slug === sub.linkUrl)
+                                              ? sub.linkUrl
+                                              : ''
+                                          }
+                                          onChange={(e) =>
+                                            updateSubItem(idx, subIdx, {
+                                              linkUrl: e.target.value,
+                                            })
+                                          }
+                                          className="w-full px-2.5 py-1.5 text-xs border border-stone-300 rounded bg-white"
+                                        >
+                                          {!availablePages.some((p) => p.slug === sub.linkUrl) &&
+                                            sub.linkUrl && (
+                                              <option value={sub.linkUrl}>
+                                                /{sub.linkUrl} (slug personalizado)
+                                              </option>
+                                            )}
+                                          {availablePages.map((p) => (
+                                            <option key={p.id} value={p.slug}>
+                                              {p.title} (/{p.slug})
+                                            </option>
+                                          ))}
+                                        </select>
+                                      ) : (
+                                        <input
+                                          type="url"
+                                          maxLength={300}
+                                          placeholder="https://exemplo.com"
+                                          value={sub.linkUrl || ''}
+                                          onChange={(e) =>
+                                            updateSubItem(idx, subIdx, {
+                                              linkUrl: e.target.value,
+                                            })
+                                          }
+                                          className="w-full px-2.5 py-1.5 text-xs border border-stone-300 rounded bg-white"
+                                        />
+                                      )}
+                                    </div>
+                                  )}
+                                </div>
+                              );
+                            })()}
+
+                            {block.type === 'cards_grid' && (
                               <ImageUploadField
                                 label=""
                                 value={sub.imageUrl}
@@ -915,6 +1361,8 @@ export const PageEditorPanel: React.FC<PageEditorPanelProps> = ({
             );
           })}
         </div>
+          </>
+        )}
       </form>
     );
   }

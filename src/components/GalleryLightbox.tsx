@@ -1,6 +1,8 @@
 import React, { useEffect } from 'react';
+import { createPortal } from 'react-dom';
 import { ChevronLeft, ChevronRight, X } from 'lucide-react';
 import { PageBlockSubItem, SiteSettings } from '../types/cms';
+import { formatInlineRichText } from '../utils/mediaAndSanitize';
 import { BrandImage } from './BrandArtwork';
 
 interface GalleryLightboxProps {
@@ -34,36 +36,30 @@ export const GalleryLightbox: React.FC<GalleryLightboxProps> = ({
   if (!isOpen || activeIndex === null) return null;
 
   const current = items[activeIndex];
+  const caption = (current.description || current.title || '').trim();
+  const hasSeparateTitle = Boolean(current.title?.trim() && current.description?.trim());
 
-  return (
+  const lightboxNode = (
     <div
-      className="fixed inset-0 z-50 bg-stone-950/90 backdrop-blur-xs flex flex-col justify-between p-4 sm:p-6 overflow-hidden"
+      className="fixed inset-0 z-[100] bg-white/30 backdrop-blur-[3px] flex flex-col justify-between p-4 sm:p-8 overflow-hidden"
       onClick={onClose}
       role="dialog"
       aria-modal="true"
       aria-label="Visualização ampliada da galeria"
     >
       <div
-        className="flex items-center justify-between text-white max-w-5xl w-full mx-auto shrink-0"
+        className="flex items-center justify-between max-w-5xl w-full mx-auto shrink-0"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="text-xs text-stone-300 tabular-nums">
+        <div className="px-3 py-1.5 rounded-full bg-white/90 border border-stone-200/80 shadow-xs text-xs font-medium text-stone-700 tabular-nums">
           <span>
             Foto {activeIndex + 1} de {items.length}
           </span>
-          {current.meta && (
-            <>
-              <span className="mx-2" aria-hidden="true">
-                ·
-              </span>
-              <span className="text-white font-medium">{current.meta}</span>
-            </>
-          )}
         </div>
         <button
           type="button"
           onClick={onClose}
-          className="p-2 rounded-lg bg-white/10 hover:bg-white/20 text-white transition-colors"
+          className="p-2 rounded-full bg-white/90 hover:bg-white text-stone-700 border border-stone-200/80 shadow-xs transition-colors"
           aria-label="Fechar galeria"
         >
           <X className="w-5 h-5" />
@@ -71,68 +67,94 @@ export const GalleryLightbox: React.FC<GalleryLightboxProps> = ({
       </div>
 
       <div
-        className="flex-1 flex items-center justify-center gap-4 max-w-5xl w-full mx-auto my-4 min-h-0 overflow-hidden"
-        onClick={(e) => e.stopPropagation()}
+        className="flex-1 flex items-center justify-center gap-3 sm:gap-6 max-w-6xl w-full mx-auto my-4 min-h-0 overflow-hidden"
+        onClick={(e) => {
+          if (e.target === e.currentTarget) onClose();
+        }}
       >
         {items.length > 1 && (
           <button
             type="button"
-            onClick={() => onChangeIndex((activeIndex - 1 + items.length) % items.length)}
-            className="hidden sm:inline-flex p-3 rounded-full bg-white/10 hover:bg-white/20 text-white transition-colors shrink-0"
+            onClick={(e) => {
+              e.stopPropagation();
+              onChangeIndex((activeIndex - 1 + items.length) % items.length);
+            }}
+            className="hidden sm:inline-flex p-3 rounded-full bg-white/90 hover:bg-white text-stone-700 border border-stone-200/80 shadow-sm transition-colors shrink-0"
             aria-label="Foto anterior"
           >
-            <ChevronLeft className="w-6 h-6" />
+            <ChevronLeft className="w-5 h-5" />
           </button>
         )}
 
-        <div className="flex-1 h-full flex items-center justify-center min-w-0 min-h-0">
-          <div className="relative w-full max-w-3xl h-[62vh] sm:h-[68vh] flex items-center justify-center rounded-xl overflow-hidden bg-stone-900 border border-white/10 p-3">
-            <BrandImage
-              src={current.imageUrl}
-              alt={current.title}
-              settings={settings}
-              accent="purple"
-              titleFallback={current.title}
-              className="max-h-full max-w-full w-auto h-auto object-contain rounded"
-            />
-          </div>
+        <div
+          className="flex-1 h-full flex items-center justify-center min-w-0 min-h-0"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) onClose();
+          }}
+        >
+          <BrandImage
+            src={current.imageUrl}
+            alt={caption || `Foto ${activeIndex + 1}`}
+            settings={settings}
+            titleFallback={caption || `Foto ${activeIndex + 1}`}
+            className="max-h-[72vh] max-w-full w-auto h-auto object-contain rounded-xl shadow-2xl border border-white/80 bg-white"
+          />
         </div>
 
         {items.length > 1 && (
           <button
             type="button"
-            onClick={() => onChangeIndex((activeIndex + 1) % items.length)}
-            className="hidden sm:inline-flex p-3 rounded-full bg-white/10 hover:bg-white/20 text-white transition-colors shrink-0"
+            onClick={(e) => {
+              e.stopPropagation();
+              onChangeIndex((activeIndex + 1) % items.length);
+            }}
+            className="hidden sm:inline-flex p-3 rounded-full bg-white/90 hover:bg-white text-stone-700 border border-stone-200/80 shadow-sm transition-colors shrink-0"
             aria-label="Próxima foto"
           >
-            <ChevronRight className="w-6 h-6" />
+            <ChevronRight className="w-5 h-5" />
           </button>
         )}
       </div>
 
       <div
-        className="max-w-3xl w-full mx-auto text-center text-white space-y-1 shrink-0"
+        className="max-w-3xl w-full mx-auto text-center text-stone-800 space-y-2 shrink-0"
         onClick={(e) => e.stopPropagation()}
       >
-        <h3 className="text-base sm:text-lg font-semibold">{current.title}</h3>
-        {current.description && (
-          <p className="text-xs sm:text-sm text-stone-300 leading-relaxed">
-            {current.description}
-          </p>
+        {(hasSeparateTitle || caption) && (
+          <div className="inline-block px-4 py-2 rounded-xl bg-white/90 border border-stone-200/80 shadow-xs space-y-1">
+            {hasSeparateTitle ? (
+              <>
+                <h3 className="text-base sm:text-lg font-semibold text-stone-900">
+                  {current.title}
+                </h3>
+                <p
+                  className="text-xs sm:text-sm text-stone-600 leading-relaxed [&_a]:underline [&_a]:font-medium"
+                  dangerouslySetInnerHTML={{ __html: formatInlineRichText(current.description) }}
+                />
+              </>
+            ) : (
+              caption && (
+                <p
+                  className="text-sm sm:text-base text-stone-800 font-medium leading-relaxed [&_a]:underline [&_a]:font-medium"
+                  dangerouslySetInnerHTML={{ __html: formatInlineRichText(caption) }}
+                />
+              )
+            )}
+          </div>
         )}
         {items.length > 1 && (
-          <div className="flex sm:hidden items-center justify-center gap-4 pt-2">
+          <div className="flex sm:hidden items-center justify-center gap-3 pt-1">
             <button
               type="button"
               onClick={() => onChangeIndex((activeIndex - 1 + items.length) % items.length)}
-              className="px-4 py-2 rounded-lg bg-white/10 text-xs font-medium"
+              className="px-4 py-2 rounded-lg bg-white/90 border border-stone-200 text-stone-700 text-xs font-medium shadow-xs"
             >
               Anterior
             </button>
             <button
               type="button"
               onClick={() => onChangeIndex((activeIndex + 1) % items.length)}
-              className="px-4 py-2 rounded-lg bg-white/10 text-xs font-medium"
+              className="px-4 py-2 rounded-lg bg-white/90 border border-stone-200 text-stone-700 text-xs font-medium shadow-xs"
             >
               Próxima
             </button>
@@ -141,4 +163,6 @@ export const GalleryLightbox: React.FC<GalleryLightboxProps> = ({
       </div>
     </div>
   );
+
+  return typeof document !== 'undefined' ? createPortal(lightboxNode, document.body) : lightboxNode;
 };

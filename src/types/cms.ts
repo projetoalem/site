@@ -1,6 +1,7 @@
 export type BrandAccentKey = 'purple' | 'magenta' | 'orange' | 'teal' | 'cream';
 
 export type BlockBackgroundKey =
+  | 'site_bg'
   | 'white'
   | 'neutral'
   | 'cream'
@@ -8,6 +9,8 @@ export type BlockBackgroundKey =
   | 'magenta'
   | 'orange'
   | 'teal';
+
+export type CardBackgroundKey = Exclude<BlockBackgroundKey, 'site_bg'>;
 
 export interface SiteSettings {
   id: string;
@@ -19,11 +22,15 @@ export interface SiteSettings {
   logoFooterUrl: string;
   logoVerticalUrl: string;
   faviconUrl: string;
+  siteBackgroundUrl: string;
   primaryColor: string;
   secondaryColor: string;
   accentColor: string;
   tealColor: string;
   creamColor: string;
+  headerColor: string;
+  footerColor: string;
+  siteBackgroundTransparency: number;
   contactEmail: string;
   contactPhone: string;
   locationText: string;
@@ -70,6 +77,7 @@ export interface PageBlockSubItem {
   imageUrl: string;
   fullText?: string;
   linkUrl?: string;
+  linkLabel?: string;
 }
 
 export interface PageBlock {
@@ -79,12 +87,13 @@ export interface PageBlock {
   subheading: string;
   body: string;
   background?: BlockBackgroundKey;
+  cardBackground?: CardBackgroundKey;
   accent: BrandAccentKey;
   ctaLabel: string;
   ctaUrl: string;
   imageUrl?: string;
   videoUrl?: string;
-  columns?: 2 | 3 | 4;
+  columns?: 2 | 3 | 4 | 5 | 6;
   imageFit?: 'cover' | 'contain';
   items: PageBlockSubItem[];
 }
@@ -127,8 +136,8 @@ export interface AdminUser {
 
 export const BLOCK_TYPE_LABELS: Record<BlockType, string> = {
   hero: 'Capa / Hero',
-  pillars: 'Grade de Pilares',
-  cards_grid: 'Grade de Cartões / Destaques',
+  pillars: 'Cartões Compactos (Sem Foto)',
+  cards_grid: 'Cartões com Foto & Leitura',
   rich_text: 'Texto Editorial',
   gallery: 'Galeria de Fotos',
   video_embed: 'Vídeo (YouTube / Vimeo)',

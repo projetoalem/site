@@ -15,11 +15,15 @@ create table if not exists public.site_settings (
   logo_footer_url text not null default '' check (char_length(logo_footer_url) <= 500),
   logo_vertical_url text not null default '' check (char_length(logo_vertical_url) <= 500),
   favicon_url text not null default '' check (char_length(favicon_url) <= 500),
+  site_background_url text not null default '' check (char_length(site_background_url) <= 500),
   primary_color text not null default '#4A1D51' check (primary_color ~ '^#[0-9A-Fa-f]{6}$'),
   secondary_color text not null default '#B0366D' check (secondary_color ~ '^#[0-9A-Fa-f]{6}$'),
   accent_color text not null default '#F28C28' check (accent_color ~ '^#[0-9A-Fa-f]{6}$'),
   teal_color text not null default '#2E8B8E' check (teal_color ~ '^#[0-9A-Fa-f]{6}$'),
   cream_color text not null default '#F5E7D9' check (cream_color ~ '^#[0-9A-Fa-f]{6}$'),
+  header_color text not null default '#F5E7D9' check (header_color ~ '^#[0-9A-Fa-f]{6}$'),
+  footer_color text not null default '#FFFFFF' check (footer_color ~ '^#[0-9A-Fa-f]{6}$'),
+  site_background_transparency integer not null default 16 check (site_background_transparency between 0 and 100),
   contact_email text not null default '' check (char_length(contact_email) <= 120),
   contact_phone text not null default '' check (char_length(contact_phone) <= 40),
   location_text text not null default '' check (char_length(location_text) <= 160),
@@ -29,6 +33,30 @@ create table if not exists public.site_settings (
   updated_at timestamptz not null default now(),
   updated_by text not null default '' check (char_length(updated_by) <= 128)
 );
+
+alter table public.site_settings
+  add column if not exists site_background_url text not null default '';
+alter table public.site_settings drop constraint if exists site_settings_site_background_url_check;
+alter table public.site_settings
+  add constraint site_settings_site_background_url_check check (char_length(site_background_url) <= 500);
+
+alter table public.site_settings
+  add column if not exists header_color text not null default '#F5E7D9';
+alter table public.site_settings drop constraint if exists site_settings_header_color_check;
+alter table public.site_settings
+  add constraint site_settings_header_color_check check (header_color ~ '^#[0-9A-Fa-f]{6}$');
+
+alter table public.site_settings
+  add column if not exists footer_color text not null default '#FFFFFF';
+alter table public.site_settings drop constraint if exists site_settings_footer_color_check;
+alter table public.site_settings
+  add constraint site_settings_footer_color_check check (footer_color ~ '^#[0-9A-Fa-f]{6}$');
+
+alter table public.site_settings
+  add column if not exists site_background_transparency integer not null default 16;
+alter table public.site_settings drop constraint if exists site_settings_site_background_transparency_check;
+alter table public.site_settings
+  add constraint site_settings_site_background_transparency_check check (site_background_transparency between 0 and 100);
 
 create table if not exists public.menus (
   id text primary key check (id ~ '^[a-zA-Z0-9_-]{1,128}$'),

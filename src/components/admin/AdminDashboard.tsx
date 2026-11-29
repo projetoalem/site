@@ -15,6 +15,7 @@ import {
 } from 'lucide-react';
 import {
   CmsAuthUser,
+  enterDevSandboxAuth,
   signInWithEmailPassword,
   signOutCms,
 } from '../../services/authService';
@@ -51,7 +52,6 @@ interface AdminDashboardProps {
   authReady: boolean;
   isAuthorizedAdmin: boolean;
   settings: SiteSettings;
-  hasDbSettings: boolean;
   onBackToSite: () => void;
   onPreviewSlug: (slug: string) => void;
 }
@@ -70,7 +70,6 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   authReady,
   isAuthorizedAdmin,
   settings,
-  hasDbSettings,
   onBackToSite,
   onPreviewSlug,
 }) => {
@@ -190,19 +189,30 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
           </div>
 
           {!isSupabaseConfigured && (
-            <div className="p-3.5 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-900 space-y-1">
-              <p className="font-semibold">Banco Supabase ainda não conectado</p>
-              <p>
-                {supabaseConfigError
-                  ? supabaseConfigError
-                  : (
-                    <>
-                      Configure <code className="font-mono">VITE_SUPABASE_URL</code> e{' '}
-                      <code className="font-mono">VITE_SUPABASE_ANON_KEY</code> no Netlify (ou{' '}
-                      <code className="font-mono">.env</code>) e execute <code className="font-mono">supabase/schema.sql</code>.
-                    </>
-                  )}
-              </p>
+            <div className="p-3.5 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-900 space-y-2.5">
+              <div className="space-y-1">
+                <p className="font-semibold">Banco Supabase ainda não conectado</p>
+                <p>
+                  {supabaseConfigError
+                    ? supabaseConfigError
+                    : (
+                      <>
+                        Configure <code className="font-mono">VITE_SUPABASE_URL</code> e{' '}
+                        <code className="font-mono">VITE_SUPABASE_ANON_KEY</code> no Netlify (ou{' '}
+                        <code className="font-mono">.env</code>) e execute <code className="font-mono">supabase/schema.sql</code>.
+                      </>
+                    )}
+                </p>
+              </div>
+              {import.meta.env.DEV && !isSupabaseConfigured && (
+                <button
+                  type="button"
+                  onClick={enterDevSandboxAuth}
+                  className="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 text-xs font-semibold text-amber-950 bg-amber-200 hover:bg-amber-300 rounded-lg transition-colors"
+                >
+                  Entrar em Modo Teste (Desenvolvimento)
+                </button>
+              )}
             </div>
           )}
 
@@ -411,6 +421,11 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
         </header>
 
         <main className="p-6 lg:p-8 max-w-6xl w-full space-y-6">
+          {import.meta.env.DEV && !isSupabaseConfigured && (
+            <div className="p-3 rounded-lg bg-amber-50 border border-amber-200 text-xs text-amber-900">
+              <strong>Modo Teste (Desenvolvimento):</strong> as alterações ficam apenas em memória nesta sessão para teste visual. Em produção (build), o login real continua obrigatório.
+            </div>
+          )}
 
           {seedNotice && (
             <div className="flex items-center gap-2 p-3 bg-emerald-50 border border-emerald-200 rounded-lg text-xs text-emerald-900">

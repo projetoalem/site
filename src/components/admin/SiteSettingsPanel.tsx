@@ -12,12 +12,16 @@ interface SiteSettingsPanelProps {
 
 export const SiteSettingsPanel: React.FC<SiteSettingsPanelProps> = ({ settings, uid }) => {
   const [form, setForm] = useState<SiteSettings>(settings);
+  const [transparencyInput, setTransparencyInput] = useState<string>(
+    String(settings.siteBackgroundTransparency ?? 16)
+  );
   const [saving, setSaving] = useState(false);
   const [savedNotice, setSavedNotice] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
 
   useEffect(() => {
     setForm(settings);
+    setTransparencyInput(String(settings.siteBackgroundTransparency ?? 16));
   }, [settings]);
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -45,6 +49,8 @@ export const SiteSettingsPanel: React.FC<SiteSettingsPanelProps> = ({ settings, 
       accentColor: DEFAULT_SITE_SETTINGS.accentColor,
       tealColor: DEFAULT_SITE_SETTINGS.tealColor,
       creamColor: DEFAULT_SITE_SETTINGS.creamColor,
+      headerColor: DEFAULT_SITE_SETTINGS.headerColor,
+      footerColor: DEFAULT_SITE_SETTINGS.footerColor,
     }));
   };
 
@@ -163,13 +169,15 @@ export const SiteSettingsPanel: React.FC<SiteSettingsPanelProps> = ({ settings, 
           </button>
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
           {[
             { key: 'primaryColor' as const, label: 'Primária (Roxo)' },
             { key: 'secondaryColor' as const, label: 'Secundária (Magenta)' },
             { key: 'accentColor' as const, label: 'Acento (Laranja)' },
             { key: 'tealColor' as const, label: 'Apoio (Teal)' },
             { key: 'creamColor' as const, label: 'Superfície (Creme)' },
+            { key: 'headerColor' as const, label: 'Cor do Cabeçalho' },
+            { key: 'footerColor' as const, label: 'Cor do Rodapé' },
           ].map(({ key, label }) => (
             <div key={key} className="space-y-1.5">
               <label className="block text-xs font-medium text-stone-700">{label}</label>
@@ -193,9 +201,9 @@ export const SiteSettingsPanel: React.FC<SiteSettingsPanelProps> = ({ settings, 
         </div>
       </div>
 
-      <div className="bg-white border border-stone-200 rounded-xl p-6 space-y-4">
+      <div className="bg-white border border-stone-200 rounded-xl p-6 space-y-5">
         <h3 className="text-sm font-semibold text-stone-900 border-b border-stone-100 pb-2">
-          3. Logotipos, Favicon & Contatos
+          3. Logotipos, Favicon, Fundo Padrão & Contatos
         </h3>
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
           <ImageUploadField
@@ -219,6 +227,85 @@ export const SiteSettingsPanel: React.FC<SiteSettingsPanelProps> = ({ settings, 
             onChange={(url) => setForm({ ...form, faviconUrl: url })}
             placeholder="/assets/... ou envie um PNG"
           />
+        </div>
+
+        <div className="p-4 bg-stone-50 border border-stone-200 rounded-xl space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span className="text-xs font-semibold text-stone-700">
+              Imagem de Fundo Padrão do Site (Opcional)
+            </span>
+            {form.siteBackgroundUrl && (
+              <button
+                type="button"
+                onClick={() => setForm({ ...form, siteBackgroundUrl: '' })}
+                className="text-[11px] font-medium text-rose-700 hover:underline"
+              >
+                Remover imagem de fundo
+              </button>
+            )}
+          </div>
+          <ImageUploadField
+            label=""
+            value={form.siteBackgroundUrl || ''}
+            onChange={(url) => setForm({ ...form, siteBackgroundUrl: url })}
+            placeholder="https://... ou envie uma textura / foto de fundo"
+          />
+          <p className="text-[11px] text-stone-500">
+            Aparece atrás de todo o site quando configurada. Blocos com &ldquo;Imagem do Site&rdquo; exibem o fundo diretamente; blocos com cor sólida aplicam uma película translúcida de acordo com o percentual abaixo.
+          </p>
+
+          <div className="pt-2 border-t border-stone-200/80 flex flex-col sm:flex-row sm:items-end justify-between gap-3">
+            <div className="space-y-1">
+              <label
+                htmlFor="site-bg-transparency"
+                className="block text-xs font-semibold text-stone-700"
+              >
+                Definir Percentual de transparência (%)
+              </label>
+              <p className="text-[11px] text-stone-500">
+                0% = cores totalmente sólidas · 15% a 30% = transparência suave · 100% = totalmente transparente
+              </p>
+            </div>
+            <div className="flex items-center gap-2 shrink-0">
+              <input
+                id="site-bg-transparency"
+                type="number"
+                inputMode="numeric"
+                min={0}
+                max={100}
+                step={1}
+                value={transparencyInput}
+                onKeyDown={(e) => {
+                  if (['e', 'E', '+', '-', '.', ','].includes(e.key)) {
+                    e.preventDefault();
+                  }
+                }}
+                onChange={(e) => {
+                  const digits = e.target.value.replace(/\D/g, '');
+                  if (digits === '') {
+                    setTransparencyInput('');
+                    setForm({ ...form, siteBackgroundTransparency: 0 });
+                    return;
+                  }
+                  const clamped = Math.min(100, Math.max(0, parseInt(digits, 10)));
+                  setTransparencyInput(String(clamped));
+                  setForm({ ...form, siteBackgroundTransparency: clamped });
+                }}
+                onBlur={() => {
+                  const normalized = Math.min(
+                    100,
+                    Math.max(0, Math.round(Number(form.siteBackgroundTransparency ?? 16)))
+                  );
+                  setTransparencyInput(String(normalized));
+                  if (normalized !== form.siteBackgroundTransparency) {
+                    setForm({ ...form, siteBackgroundTransparency: normalized });
+                  }
+                }}
+                className="w-24 px-3 py-1.5 text-sm font-mono-tabular text-center border border-stone-300 rounded-lg bg-white"
+              />
+              <span className="text-xs font-semibold text-stone-600">%</span>
+            </div>
+          </div>
         </div>
         <div className="grid grid-cols-1 md:grid-cols-3 gap-4 pt-2">
           <div>

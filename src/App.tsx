@@ -22,6 +22,7 @@ import {
   subscribePublicPages,
   subscribePublicSettings,
 } from './services/cmsService';
+import { isSupabaseConfigured } from './supabase';
 import { CmsPage, MenuItem, PageBlockSubItem, SiteSettings } from './types/cms';
 
 function getInitialRoute(): { mode: 'public' | 'admin'; slug: string } {
@@ -42,7 +43,6 @@ function AppContent() {
   const [isAuthorizedAdmin, setIsAuthorizedAdmin] = useState(false);
 
   const [settings, setSettings] = useState<SiteSettings>(DEFAULT_SITE_SETTINGS);
-  const [hasDbSettings, setHasDbSettings] = useState(false);
 
   const [dbMenus, setDbMenus] = useState<MenuItem[]>([]);
   const [hasDbMenus, setHasDbMenus] = useState(false);
@@ -81,9 +81,8 @@ function AppContent() {
   }, []);
 
   useEffect(() => {
-    const unsubSettings = subscribePublicSettings((data, exists) => {
+    const unsubSettings = subscribePublicSettings((data) => {
       setSettings(data);
-      setHasDbSettings(exists);
     });
     const unsubMenus = subscribePublicMenus((items, hasDb) => {
       setDbMenus(items);
@@ -163,7 +162,6 @@ function AppContent() {
         authReady={authReady}
         isAuthorizedAdmin={isAuthorizedAdmin}
         settings={settings}
-        hasDbSettings={hasDbSettings}
         onBackToSite={() => navigateToPage(activeSlug)}
         onPreviewSlug={(slug) => navigateToPage(slug)}
       />
@@ -175,6 +173,16 @@ function AppContent() {
     activePages.find((p) => p.slug === 'home') ||
     activePages[0];
 
+  const rawSiteBg = (settings.siteBackgroundUrl || '').trim();
+  const allowBlobBg = import.meta.env.DEV && !isSupabaseConfigured;
+  const safeSiteBg =
+    rawSiteBg &&
+    (/^https?:\/\//i.test(rawSiteBg) ||
+      rawSiteBg.startsWith('/') ||
+      (allowBlobBg && rawSiteBg.startsWith('blob:')))
+      ? encodeURI(rawSiteBg).replace(/"/g, '%22')
+      : '';
+
   return (
     <div className="min-h-screen flex flex-col bg-[#FAF8F5] text-[#1C1917]">
       <PublicHeader
@@ -184,7 +192,14 @@ function AppContent() {
         onNavigatePage={navigateToPage}
       />
 
-      <main className="flex-1">
+      <main className="relative flex-1 isolate">
+        {safeSiteBg && (
+          <div
+            aria-hidden="true"
+            className="pointer-events-none fixed inset-0 -z-10 bg-cover bg-center"
+            style={{ backgroundImage: `url("${safeSiteBg}")` }}
+          />
+        )}
         {currentPage ? (
           <PageBlockRenderer
             page={currentPage}
@@ -218,6 +233,7 @@ function AppContent() {
         item={selectedCard}
         settings={settings}
         onClose={() => setSelectedCard(null)}
+        onNavigatePage={navigateToPage}
       />
     </div>
   );

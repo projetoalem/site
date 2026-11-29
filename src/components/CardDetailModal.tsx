@@ -1,5 +1,5 @@
 import React, { useEffect } from 'react';
-import { X } from 'lucide-react';
+import { ArrowRight, ExternalLink, X } from 'lucide-react';
 import { PageBlockSubItem, SiteSettings } from '../types/cms';
 import { formatInlineRichText } from '../utils/mediaAndSanitize';
 import { BrandImage } from './BrandArtwork';
@@ -8,12 +8,14 @@ interface CardDetailModalProps {
   item: PageBlockSubItem | null;
   settings: SiteSettings;
   onClose: () => void;
+  onNavigatePage?: (slug: string) => void;
 }
 
 export const CardDetailModal: React.FC<CardDetailModalProps> = ({
   item,
   settings,
   onClose,
+  onNavigatePage,
 }) => {
   useEffect(() => {
     if (!item) return;
@@ -28,6 +30,9 @@ export const CardDetailModal: React.FC<CardDetailModalProps> = ({
 
   const text = item.fullText || item.description;
   const paragraphs = text.split(/\n+/).filter(Boolean);
+  const rawLink = (item.linkUrl || '').trim();
+  const isExternal = /^https?:\/\//i.test(rawLink);
+  const actionLabel = (item.linkLabel || '').trim() || 'Acessar';
 
   return (
     <div
@@ -60,16 +65,16 @@ export const CardDetailModal: React.FC<CardDetailModalProps> = ({
         </div>
 
         <div className="p-6 sm:p-10 space-y-6">
-          <div className="aspect-video w-full rounded-xl overflow-hidden border border-stone-200">
-            <BrandImage
-              src={item.imageUrl}
-              alt={item.title}
-              settings={settings}
-              accent="purple"
-              titleFallback={item.meta || item.title}
-              className="w-full h-full object-cover"
-            />
-          </div>
+          {item.imageUrl?.trim() && (
+            <div className="aspect-video w-full rounded-xl overflow-hidden border border-stone-200 bg-stone-50">
+              <BrandImage
+                src={item.imageUrl}
+                alt={item.title}
+                hideWhenEmpty
+                className="w-full h-full object-cover"
+              />
+            </div>
+          )}
 
           <header className="space-y-3 border-b border-stone-200 pb-6">
             <h2
@@ -99,6 +104,36 @@ export const CardDetailModal: React.FC<CardDetailModalProps> = ({
               />
             ))}
           </div>
+
+          {rawLink && (
+            <div className="pt-4 border-t border-stone-200">
+              {isExternal ? (
+                <a
+                  href={rawLink}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-2 px-5 py-2.5 text-sm font-semibold text-white rounded-xl hover:opacity-90 transition-opacity"
+                  style={{ backgroundColor: settings.primaryColor }}
+                >
+                  <span>{actionLabel}</span>
+                  <ExternalLink className="w-4 h-4" />
+                </a>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => {
+                    onClose();
+                    onNavigatePage?.(rawLink.replace(/^\//, '') || 'home');
+                  }}
+                  className="inline-flex items-center gap-2 px-5 py-2.5 text-sm font-semibold text-white rounded-xl hover:opacity-90 transition-opacity"
+                  style={{ backgroundColor: settings.primaryColor }}
+                >
+                  <span>{actionLabel}</span>
+                  <ArrowRight className="w-4 h-4" />
+                </button>
+              )}
+            </div>
+          )}
         </div>
       </article>
     </div>

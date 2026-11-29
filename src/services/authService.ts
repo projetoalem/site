@@ -8,6 +8,36 @@ export interface CmsAuthUser {
   emailVerified: boolean;
 }
 
+const devSandboxListeners = new Set<(user: CmsAuthUser | null) => void>();
+
+function getDevSandboxUser(): CmsAuthUser | null {
+  if (!import.meta.env.DEV || isSupabaseConfigured) return null;
+  try {
+    if (window.sessionStorage.getItem('cms_dev_sandbox_active') !== 'true') {
+      return null;
+    }
+  } catch {
+    return null;
+  }
+  return {
+    uid: 'dev-local-admin',
+    email: 'dev@local.test',
+    displayName: 'Admin (Modo Teste)',
+    emailVerified: true,
+  };
+}
+
+export function enterDevSandboxAuth(): void {
+  if (!import.meta.env.DEV || isSupabaseConfigured) return;
+  try {
+    window.sessionStorage.setItem('cms_dev_sandbox_active', 'true');
+  } catch {
+    // ignore storage errors
+  }
+  const devUser = getDevSandboxUser();
+  devSandboxListeners.forEach((cb) => cb(devUser));
+}
+
 function mapSupabaseUser(user: SupabaseUser | null | undefined): CmsAuthUser | null {
   if (!user) return null;
   const confirmed = Boolean(user.email_confirmed_at || user.confirmed_at);
@@ -23,6 +53,14 @@ function mapSupabaseUser(user: SupabaseUser | null | undefined): CmsAuthUser | n
 }
 
 export function subscribeAuthState(onChange: (user: CmsAuthUser | null) => void): () => void {
+  if (import.meta.env.DEV && !isSupabaseConfigured) {
+    devSandboxListeners.add(onChange);
+    onChange(getDevSandboxUser());
+    return () => {
+      devSandboxListeners.delete(onChange);
+    };
+  }
+
   if (!isSupabaseConfigured || !supabase) {
     onChange(null);
     return () => {};
@@ -72,6 +110,16 @@ export async function signInWithEmailPassword(email: string, password: string): 
 }
 
 export async function signOutCms(): Promise<void> {
+  if (import.meta.env.DEV && !isSupabaseConfigured) {
+    try {
+      window.sessionStorage.removeItem('cms_dev_sandbox_active');
+    } catch {
+      // ignore storage errors
+    }
+    devSandboxListeners.forEach((cb) => cb(null));
+    return;
+  }
+
   if (!isSupabaseConfigured || !supabase) return;
   await supabase.auth.signOut();
 }

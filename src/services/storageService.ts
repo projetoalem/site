@@ -79,12 +79,6 @@ export async function uploadImageToStorage(
   file: File,
   onProgress?: (percent: number) => void
 ): Promise<string> {
-  if (!isSupabaseConfigured || !supabase) {
-    throw new Error(
-      'Supabase não configurado. Configure VITE_SUPABASE_URL e VITE_SUPABASE_ANON_KEY para enviar imagens.'
-    );
-  }
-
   if (!ALLOWED_IMAGE_TYPES.has(file.type)) {
     throw new Error('Formato não suportado. Envie imagens JPG, PNG, WebP ou GIF.');
   }
@@ -94,6 +88,18 @@ export async function uploadImageToStorage(
   }
 
   const { blob, ext, mime } = await compressImageIfNeeded(file);
+
+  if (import.meta.env.DEV && !isSupabaseConfigured) {
+    if (onProgress) onProgress(100);
+    return URL.createObjectURL(blob);
+  }
+
+  if (!isSupabaseConfigured || !supabase) {
+    throw new Error(
+      'Supabase não configurado. Configure VITE_SUPABASE_URL e VITE_SUPABASE_ANON_KEY para enviar imagens.'
+    );
+  }
+
   const safeBaseName = file.name
     .replace(/\.[^/.]+$/, '')
     .normalize('NFD')

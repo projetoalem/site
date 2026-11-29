@@ -33,6 +33,7 @@ export const PublicHeader: React.FC<PublicHeaderProps> = ({
   onNavigatePage,
 }) => {
   const [mobileOpen, setMobileOpen] = useState(false);
+  const [expandedMobileIds, setExpandedMobileIds] = useState<Record<string, boolean>>({});
   const [openDropdownId, setOpenDropdownId] = useState<string | null>(null);
   const [selectedMenuId, setSelectedMenuId] = useState<string | null>(null);
   const [logoError, setLogoError] = useState(false);
@@ -197,7 +198,7 @@ export const PublicHeader: React.FC<PublicHeaderProps> = ({
   const overflowItems = topLevelItems.slice(visibleCount);
   const hasActiveOverflow = overflowItems.some(isTopItemActive);
 
-  const headerBg = settings.creamColor || '#F5E7D9';
+  const headerBg = settings.headerColor || settings.creamColor || '#F5E7D9';
   const headerIsLight = isLightHex(headerBg);
   const navBaseClass = headerIsLight
     ? 'text-stone-800 hover:text-stone-950 border-transparent'
@@ -207,7 +208,9 @@ export const PublicHeader: React.FC<PublicHeaderProps> = ({
 
   return (
     <header
-      className="sticky top-0 z-40 border-b border-stone-300/60"
+      className={`sticky top-0 z-40 border-b ${
+        headerIsLight ? 'border-stone-300/60' : 'border-white/15'
+      }`}
       style={{ backgroundColor: headerBg }}
     >
       <div className="max-w-5xl mx-auto px-4 sm:px-6 h-16 sm:h-20 flex items-center justify-between gap-4 sm:gap-6">
@@ -235,7 +238,7 @@ export const PublicHeader: React.FC<PublicHeaderProps> = ({
           ) : (
             <span
               className="font-brush text-2xl sm:text-3xl font-bold whitespace-nowrap shrink-0"
-              style={{ color: settings.primaryColor }}
+              style={{ color: headerIsLight ? settings.primaryColor : '#FFFFFF' }}
             >
               {settings.siteName}
             </span>
@@ -433,7 +436,26 @@ export const PublicHeader: React.FC<PublicHeaderProps> = ({
         <div className="flex items-center md:hidden shrink-0">
           <button
             type="button"
-            onClick={() => setMobileOpen((prev) => !prev)}
+            onClick={() => {
+              setMobileOpen((prev) => {
+                const next = !prev;
+                if (next && activeMenuId) {
+                  const activeItem = headerItems.find((m) => m.id === activeMenuId);
+                  if (activeItem?.parentId) {
+                    setExpandedMobileIds((curr) => ({
+                      ...curr,
+                      [activeItem.parentId]: true,
+                    }));
+                  } else if (activeItem && getChildren(activeItem.id).length > 0) {
+                    setExpandedMobileIds((curr) => ({
+                      ...curr,
+                      [activeItem.id]: true,
+                    }));
+                  }
+                }
+                return next;
+              });
+            }}
             className={`p-2.5 rounded-lg border transition-colors ${
               headerIsLight
                 ? 'border-stone-900/20 text-stone-900 bg-white/40 hover:bg-white/60'
@@ -448,24 +470,118 @@ export const PublicHeader: React.FC<PublicHeaderProps> = ({
 
       {/* Mobile Navigation Drawer */}
       {mobileOpen && (
-        <div className="md:hidden border-t border-stone-200 bg-white px-6 py-4 space-y-2 max-h-[calc(100vh-4rem)] overflow-y-auto">
-          {headerItems.map((item) => {
-            const isChild = Boolean(item.parentId);
-            const isActive = item.id === activeMenuId;
+        <div className="md:hidden border-t border-stone-200 bg-white px-5 py-3 max-h-[calc(100vh-4rem)] overflow-y-auto">
+          {(() => {
+            const topIds = new Set(topLevelItems.map((t) => t.id));
+            const orphanItems = headerItems.filter((m) => m.parentId && !topIds.has(m.parentId));
+
             return (
-              <button
-                key={item.id}
-                type="button"
-                onClick={() => handleLinkClick(item)}
-                className={`block w-full text-left py-2.5 text-sm font-medium border-b border-stone-100 last:border-b-0 ${
-                  isChild ? 'pl-4' : ''
-                } ${isActive ? 'font-semibold' : 'text-stone-700 hover:text-stone-900'}`}
-                style={isActive ? { color: settings.primaryColor } : undefined}
-              >
-                {item.label}
-              </button>
+              <div className="divide-y divide-stone-100">
+                {topLevelItems.map((item) => {
+                  const children = getChildren(item.id);
+                  const hasChildren = children.length > 0;
+                  const isSelfActive = item.id === activeMenuId;
+                  const hasActiveChild = children.some((c) => c.id === activeMenuId);
+                  const isExpanded = Boolean(expandedMobileIds[item.id]);
+
+                  return (
+                    <div key={item.id} className="py-1">
+                      <div className="flex items-center justify-between gap-2">
+                        <button
+                          type="button"
+                          onClick={() => handleLinkClick(item)}
+                          className={`flex-1 text-left py-2.5 px-1 text-sm font-medium transition-colors ${
+                            isSelfActive || hasActiveChild
+                              ? 'font-semibold'
+                              : 'text-stone-800 hover:text-stone-950'
+                          }`}
+                          style={
+                            isSelfActive || hasActiveChild
+                              ? { color: settings.primaryColor }
+                              : undefined
+                          }
+                        >
+                          {item.label}
+                        </button>
+
+                        {hasChildren && (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setExpandedMobileIds((prev) => ({
+                                ...prev,
+                                [item.id]: !prev[item.id],
+                              }))
+                            }
+                            aria-expanded={isExpanded}
+                            aria-label={
+                              isExpanded
+                                ? `Recolher submenus de ${item.label}`
+                                : `Expandir submenus de ${item.label}`
+                            }
+                            className="inline-flex items-center justify-center w-9 h-9 rounded-lg text-stone-500 hover:text-stone-900 hover:bg-stone-100 transition-colors shrink-0"
+                          >
+                            <ChevronDown
+                              className={`w-4 h-4 transition-transform duration-200 ${
+                                isExpanded ? 'rotate-180' : ''
+                              }`}
+                            />
+                          </button>
+                        )}
+                      </div>
+
+                      {hasChildren && isExpanded && (
+                        <div
+                          className="ml-2 pl-3 mb-2 border-l-2 space-y-0.5"
+                          style={{ borderColor: `${settings.primaryColor}33` }}
+                        >
+                          {children.map((child) => {
+                            const childActive = child.id === activeMenuId;
+                            return (
+                              <button
+                                key={child.id}
+                                type="button"
+                                onClick={() => handleLinkClick(child)}
+                                className={`flex items-center gap-2 w-full text-left py-2 px-2 rounded-lg text-sm transition-colors ${
+                                  childActive
+                                    ? 'font-semibold bg-stone-50'
+                                    : 'text-stone-600 hover:text-stone-900 hover:bg-stone-50'
+                                }`}
+                                style={childActive ? { color: settings.primaryColor } : undefined}
+                              >
+                                <span aria-hidden="true" className="text-xs text-stone-400">
+                                  ↳
+                                </span>
+                                <span>{child.label}</span>
+                              </button>
+                            );
+                          })}
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
+
+                {orphanItems.map((item) => {
+                  const isActive = item.id === activeMenuId;
+                  return (
+                    <div key={item.id} className="py-1">
+                      <button
+                        type="button"
+                        onClick={() => handleLinkClick(item)}
+                        className={`block w-full text-left py-2.5 px-1 text-sm font-medium ${
+                          isActive ? 'font-semibold' : 'text-stone-700 hover:text-stone-900'
+                        }`}
+                        style={isActive ? { color: settings.primaryColor } : undefined}
+                      >
+                        {item.label}
+                      </button>
+                    </div>
+                  );
+                })}
+              </div>
             );
-          })}
+          })()}
         </div>
       )}
     </header>
