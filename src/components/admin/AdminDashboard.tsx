@@ -253,7 +253,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
             </form>
 
             <p className="text-[11px] text-stone-500 leading-relaxed">
-              Acesso restrito a administradores cadastrados diretamente no banco de dados (Supabase Authentication + tabela <code className="font-mono">admins</code>).
+              Acesso restrito a administradores previamente autorizados.
             </p>
 
             <button

@@ -79,6 +79,31 @@ export function sanitizeCustomHtml(rawHtml: string): string {
   });
 }
 
+export function formatInlineRichText(rawText: string, preserveLineBreaks = true): string {
+  if (!rawText) return '';
+  ensurePurifyHooks();
+
+  // Transforma atalhos **negrito** e *itálico* apenas fora de tags HTML (preservando URLs em href)
+  const parts = rawText.split(/(<[^>]+>)/g);
+  const transformed = parts
+    .map((segment, index) => {
+      if (index % 2 === 1) return segment;
+      let next = segment
+        .replace(/\*\*([^*\n]+?)\*\*/g, '<strong>$1</strong>')
+        .replace(/(^|[\s(>])\*([^*\n]+?)\*(?=$|[\s.,;:!?)<])/g, '$1<em>$2</em>');
+      if (preserveLineBreaks) {
+        next = next.replace(/\r?\n/g, '<br />');
+      }
+      return next;
+    })
+    .join('');
+
+  return DOMPurify.sanitize(transformed, {
+    ALLOWED_TAGS: ['b', 'strong', 'i', 'em', 'u', 'br', 'a'],
+    ALLOWED_ATTR: ['href', 'target', 'rel'],
+  });
+}
+
 export function parseVideoEmbedUrl(rawUrl: string): ParsedVideoEmbed | null {
   const trimmed = (rawUrl || '').trim();
   if (!trimmed) return null;

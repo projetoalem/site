@@ -210,7 +210,7 @@ export const PublicHeader: React.FC<PublicHeaderProps> = ({
       className="sticky top-0 z-40 border-b border-stone-300/60"
       style={{ backgroundColor: headerBg }}
     >
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 h-16 sm:h-20 flex items-center justify-between gap-4 sm:gap-6">
+      <div className="max-w-5xl mx-auto px-4 sm:px-6 h-16 sm:h-20 flex items-center justify-between gap-4 sm:gap-6">
         {/* Zone 1: Single Brand Lockup */}
         <button
           type="button"

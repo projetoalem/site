@@ -62,9 +62,7 @@ export async function signInWithEmailPassword(email: string, password: string): 
 
   if (error) {
     if (error.message.toLowerCase().includes('email not confirmed')) {
-      throw new Error(
-        'Seu e-mail ainda não foi confirmado. Ative "Auto Confirm User" no painel do Supabase.'
-      );
+      throw new Error('Seu e-mail ainda não foi confirmado para acesso ao painel.');
     }
     if (error.message.toLowerCase().includes('invalid login credentials')) {
       throw new Error('E-mail ou senha incorretos.');

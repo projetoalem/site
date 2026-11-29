@@ -20,7 +20,11 @@ import {
   resolveBlockBackgroundKey,
   SiteSettings,
 } from '../types/cms';
-import { parseVideoEmbedUrl, sanitizeCustomHtml } from '../utils/mediaAndSanitize';
+import {
+  formatInlineRichText,
+  parseVideoEmbedUrl,
+  sanitizeCustomHtml,
+} from '../utils/mediaAndSanitize';
 import { BrandImage } from './BrandArtwork';
 import { GalleryLightbox } from './GalleryLightbox';
 
@@ -244,7 +248,7 @@ const SingleBlock: React.FC<SingleBlockProps> = ({
     return (
       <section className="border-b border-stone-200" style={{ backgroundColor: theme.bgHex }}>
         <div
-          className={`max-w-7xl mx-auto px-6 py-12 sm:py-16 lg:py-20 ${
+          className={`max-w-5xl mx-auto px-6 py-12 sm:py-16 lg:py-20 ${
             heroImage
               ? 'grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-12 items-center'
               : ''
@@ -274,9 +278,10 @@ const SingleBlock: React.FC<SingleBlockProps> = ({
               {block.heading}
             </h1>
             {block.body && (
-              <p className={`text-base sm:text-lg leading-relaxed max-w-2xl ${theme.bodyClass}`}>
-                {block.body}
-              </p>
+              <p
+                className={`text-base sm:text-lg leading-relaxed max-w-2xl [&_a]:underline [&_a]:font-medium [&_a]:underline-offset-2 ${theme.bodyClass}`}
+                dangerouslySetInnerHTML={{ __html: formatInlineRichText(block.body) }}
+              />
             )}
             {block.ctaLabel && (
               <div className="pt-2 flex flex-wrap items-center gap-4">
@@ -304,7 +309,7 @@ const SingleBlock: React.FC<SingleBlockProps> = ({
     const items = block.items || [];
     return (
       <section className="border-b border-stone-200" style={{ backgroundColor: theme.bgHex }}>
-        <div className="max-w-7xl mx-auto px-6 py-16 sm:py-20 space-y-10">
+        <div className="max-w-5xl mx-auto px-6 py-14 sm:py-18 space-y-10">
           <div className="max-w-2xl space-y-3">
             <div
               className="h-1 w-12 rounded-full"
@@ -324,10 +329,15 @@ const SingleBlock: React.FC<SingleBlockProps> = ({
             >
               {block.heading}
             </h2>
-            {block.body && <p className={`leading-relaxed ${theme.bodyClass}`}>{block.body}</p>}
+            {block.body && (
+              <p
+                className={`leading-relaxed [&_a]:underline [&_a]:font-medium [&_a]:underline-offset-2 ${theme.bodyClass}`}
+                dangerouslySetInnerHTML={{ __html: formatInlineRichText(block.body) }}
+              />
+            )}
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
             {items.map((item, idx) => {
               const palette = [
                 settings.primaryColor,
@@ -340,7 +350,7 @@ const SingleBlock: React.FC<SingleBlockProps> = ({
               return (
                 <div
                   key={idx}
-                  className="bg-white border border-stone-200 rounded-xl p-6 flex flex-col justify-between space-y-4"
+                  className="bg-white border border-stone-200 rounded-xl p-5 flex flex-col justify-between space-y-4"
                 >
                   <div className="space-y-3">
                     <div
@@ -351,7 +361,10 @@ const SingleBlock: React.FC<SingleBlockProps> = ({
                       <p className="text-xs font-medium text-stone-500">{item.meta}</p>
                     )}
                     <h3 className="text-lg font-semibold text-stone-900">{item.title}</h3>
-                    <p className="text-sm text-stone-600 leading-relaxed">{item.description}</p>
+                    <p
+                      className="text-sm text-stone-600 leading-relaxed [&_a]:underline [&_a]:font-medium"
+                      dangerouslySetInnerHTML={{ __html: formatInlineRichText(item.description) }}
+                    />
                   </div>
                 </div>
               );
@@ -394,7 +407,7 @@ const SingleBlock: React.FC<SingleBlockProps> = ({
 
     return (
       <section className="border-b border-stone-200" style={{ backgroundColor: theme.bgHex }}>
-        <div className="max-w-7xl mx-auto px-6 py-16 sm:py-20 space-y-10">
+        <div className="max-w-5xl mx-auto px-6 py-14 sm:py-18 space-y-10">
           <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-6">
             <div className="max-w-2xl space-y-3">
               <div
@@ -415,7 +428,12 @@ const SingleBlock: React.FC<SingleBlockProps> = ({
               >
                 {block.heading}
               </h2>
-              {block.body && <p className={`leading-relaxed ${theme.bodyClass}`}>{block.body}</p>}
+              {block.body && (
+                <p
+                  className={`leading-relaxed [&_a]:underline [&_a]:font-medium [&_a]:underline-offset-2 ${theme.bodyClass}`}
+                  dangerouslySetInnerHTML={{ __html: formatInlineRichText(block.body) }}
+                />
+              )}
             </div>
 
             {cardFilterGroups.length > 1 && (
@@ -506,9 +524,10 @@ const SingleBlock: React.FC<SingleBlockProps> = ({
                         <h3 className="text-lg font-semibold text-stone-900 leading-snug group-hover:underline underline-offset-4">
                           {item.title}
                         </h3>
-                        <p className="text-sm text-stone-600 leading-relaxed line-clamp-3">
-                          {item.description}
-                        </p>
+                        <p
+                          className="text-sm text-stone-600 leading-relaxed line-clamp-3 [&_a]:underline [&_a]:font-medium"
+                          dangerouslySetInnerHTML={{ __html: formatInlineRichText(item.description) }}
+                        />
                       </div>
                       <div className="pt-2 border-t border-stone-100 flex items-center justify-end text-xs">
                         <span
@@ -547,7 +566,7 @@ const SingleBlock: React.FC<SingleBlockProps> = ({
     const paragraphs = (block.body || '').split(/\n+/).filter(Boolean);
     return (
       <section className="border-b border-stone-200" style={{ backgroundColor: theme.bgHex }}>
-        <div className="max-w-7xl mx-auto px-6 py-16 sm:py-20 grid grid-cols-1 lg:grid-cols-12 gap-12 items-start">
+        <div className="max-w-5xl mx-auto px-6 py-14 sm:py-18 grid grid-cols-1 lg:grid-cols-12 gap-10 items-start">
           <div className="lg:col-span-8 space-y-6">
             <div
               className="h-1 w-12 rounded-full"
@@ -568,7 +587,7 @@ const SingleBlock: React.FC<SingleBlockProps> = ({
               {block.heading}
             </h2>
             <div
-              className={`border-t ${theme.borderClass} pt-6 space-y-4 max-w-prose leading-[1.8] ${theme.proseClass}`}
+              className={`border-t ${theme.borderClass} pt-6 space-y-4 max-w-prose leading-[1.8] [&_a]:underline [&_a]:font-medium [&_a]:underline-offset-2 ${theme.proseClass}`}
             >
               {paragraphs.map((p, idx) => (
                 <p
@@ -578,9 +597,8 @@ const SingleBlock: React.FC<SingleBlockProps> = ({
                       ? 'first-letter:text-5xl first-letter:font-bold first-letter:float-left first-letter:mr-3 first-letter:leading-none'
                       : ''
                   }
-                >
-                  {p}
-                </p>
+                  dangerouslySetInnerHTML={{ __html: formatInlineRichText(p, false) }}
+                />
               ))}
             </div>
             {block.ctaLabel && (
@@ -629,7 +647,7 @@ const SingleBlock: React.FC<SingleBlockProps> = ({
 
     return (
       <section className="border-b border-stone-200" style={{ backgroundColor: theme.bgHex }}>
-        <div className="max-w-7xl mx-auto px-6 py-16 sm:py-20 space-y-10">
+        <div className="max-w-5xl mx-auto px-6 py-14 sm:py-18 space-y-10">
           <div className="max-w-2xl space-y-3">
             <div
               className="h-1 w-12 rounded-full"
@@ -649,7 +667,12 @@ const SingleBlock: React.FC<SingleBlockProps> = ({
             >
               {block.heading}
             </h2>
-            {block.body && <p className={`leading-relaxed ${theme.bodyClass}`}>{block.body}</p>}
+            {block.body && (
+              <p
+                className={`leading-relaxed [&_a]:underline [&_a]:font-medium [&_a]:underline-offset-2 ${theme.bodyClass}`}
+                dangerouslySetInnerHTML={{ __html: formatInlineRichText(block.body) }}
+              />
+            )}
           </div>
 
           {items.length === 0 ? (
@@ -693,9 +716,10 @@ const SingleBlock: React.FC<SingleBlockProps> = ({
                         {item.title}
                       </h3>
                       {item.description && (
-                        <p className="text-sm text-stone-600 leading-relaxed line-clamp-3">
-                          {item.description}
-                        </p>
+                        <p
+                          className="text-sm text-stone-600 leading-relaxed line-clamp-3 [&_a]:underline [&_a]:font-medium"
+                          dangerouslySetInnerHTML={{ __html: formatInlineRichText(item.description) }}
+                        />
                       )}
                     </figcaption>
                   </figure>
@@ -727,7 +751,7 @@ const SingleBlock: React.FC<SingleBlockProps> = ({
 
     return (
       <section className="border-b border-stone-200" style={{ backgroundColor: theme.bgHex }}>
-        <div className="max-w-7xl mx-auto px-6 py-16 sm:py-20 space-y-10">
+        <div className="max-w-5xl mx-auto px-6 py-14 sm:py-18 space-y-10">
           <div className="max-w-2xl space-y-3">
             <div
               className="h-1 w-12 rounded-full"
@@ -747,7 +771,12 @@ const SingleBlock: React.FC<SingleBlockProps> = ({
             >
               {block.heading}
             </h2>
-            {block.body && <p className={`leading-relaxed ${theme.bodyClass}`}>{block.body}</p>}
+            {block.body && (
+              <p
+                className={`leading-relaxed [&_a]:underline [&_a]:font-medium [&_a]:underline-offset-2 ${theme.bodyClass}`}
+                dangerouslySetInnerHTML={{ __html: formatInlineRichText(block.body) }}
+              />
+            )}
           </div>
 
           {mainEmbed && (
@@ -795,7 +824,10 @@ const SingleBlock: React.FC<SingleBlockProps> = ({
                         <h3 className="text-base font-semibold text-stone-900">{item.title}</h3>
                       )}
                       {item.description && (
-                        <p className="text-sm text-stone-600 leading-relaxed">{item.description}</p>
+                        <p
+                          className="text-sm text-stone-600 leading-relaxed [&_a]:underline [&_a]:font-medium"
+                          dangerouslySetInnerHTML={{ __html: formatInlineRichText(item.description) }}
+                        />
                       )}
                     </div>
                   )}
@@ -820,7 +852,7 @@ const SingleBlock: React.FC<SingleBlockProps> = ({
   if (block.type === 'html_embed') {
     return (
       <section className="border-b border-stone-200" style={{ backgroundColor: theme.bgHex }}>
-        <div className="max-w-7xl mx-auto px-6 py-16 sm:py-20 space-y-6">
+        <div className="max-w-5xl mx-auto px-6 py-14 sm:py-18 space-y-6">
           {(block.subheading || block.heading) && (
             <div className="max-w-3xl space-y-3">
               <div
@@ -865,8 +897,8 @@ const SingleBlock: React.FC<SingleBlockProps> = ({
   if (block.type === 'cta_banner') {
     return (
       <section className="border-b border-stone-200" style={{ backgroundColor: theme.bgHex }}>
-        <div className="max-w-7xl mx-auto px-6 py-16 sm:py-20 flex flex-col lg:flex-row lg:items-center justify-between gap-8">
-          <div className="max-w-2xl space-y-3">
+        <div className="max-w-5xl mx-auto px-6 py-14 sm:py-18">
+          <div className="max-w-2xl space-y-4">
             {block.subheading && (
               <p
                 className="text-xs font-semibold uppercase tracking-[0.2em]"
@@ -880,22 +912,29 @@ const SingleBlock: React.FC<SingleBlockProps> = ({
             >
               {block.heading}
             </h2>
-            {block.body && <p className={`leading-relaxed ${theme.bodyClass}`}>{block.body}</p>}
+            {block.body && (
+              <p
+                className={`leading-relaxed [&_a]:underline [&_a]:font-medium [&_a]:underline-offset-2 ${theme.bodyClass}`}
+                dangerouslySetInnerHTML={{ __html: formatInlineRichText(block.body) }}
+              />
+            )}
+            {block.ctaLabel && (
+              <div className="pt-2">
+                <button
+                  type="button"
+                  onClick={() => onAction(block.ctaUrl)}
+                  className={`inline-flex items-center gap-2.5 px-6 py-3.5 text-sm font-semibold rounded-xl transition-opacity hover:opacity-90 whitespace-nowrap shrink-0 ${theme.buttonBorderClass}`}
+                  style={{
+                    backgroundColor: theme.buttonBg,
+                    color: theme.buttonText,
+                  }}
+                >
+                  <span>{block.ctaLabel}</span>
+                  <ArrowRight className="w-4 h-4" />
+                </button>
+              </div>
+            )}
           </div>
-          {block.ctaLabel && (
-            <button
-              type="button"
-              onClick={() => onAction(block.ctaUrl)}
-              className={`inline-flex items-center gap-2.5 px-6 py-3.5 text-sm font-semibold rounded-xl transition-opacity hover:opacity-90 whitespace-nowrap shrink-0 self-start lg:self-center ${theme.buttonBorderClass}`}
-              style={{
-                backgroundColor: theme.buttonBg,
-                color: theme.buttonText,
-              }}
-            >
-              <span>{block.ctaLabel}</span>
-              <ArrowRight className="w-4 h-4" />
-            </button>
-          )}
         </div>
       </section>
     );
@@ -984,7 +1023,7 @@ const ContactBlock: React.FC<{
 
   return (
     <section className="border-b border-stone-200" style={{ backgroundColor: theme.bgHex }}>
-      <div className="max-w-7xl mx-auto px-6 py-16 sm:py-20 grid grid-cols-1 lg:grid-cols-12 gap-12">
+      <div className="max-w-5xl mx-auto px-6 py-14 sm:py-18 grid grid-cols-1 lg:grid-cols-12 gap-10">
         <div className="lg:col-span-5 space-y-6">
           <div
             className="h-1 w-12 rounded-full"
@@ -1002,7 +1041,12 @@ const ContactBlock: React.FC<{
           <h2 className={`text-3xl font-bold [text-wrap:balance] ${theme.headingClass}`}>
             {block.heading}
           </h2>
-          {block.body && <p className={`leading-relaxed ${theme.bodyClass}`}>{block.body}</p>}
+          {block.body && (
+            <p
+              className={`leading-relaxed [&_a]:underline [&_a]:font-medium [&_a]:underline-offset-2 ${theme.bodyClass}`}
+              dangerouslySetInnerHTML={{ __html: formatInlineRichText(block.body) }}
+            />
+          )}
 
           <div
             className={`border-t ${theme.borderClass} pt-6 space-y-4 text-sm ${theme.proseClass}`}

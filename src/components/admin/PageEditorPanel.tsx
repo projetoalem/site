@@ -28,6 +28,7 @@ import {
 } from '../../types/cms';
 import { parseVideoEmbedUrl } from '../../utils/mediaAndSanitize';
 import { ImageUploadField } from './ImageUploadField';
+import { RichTextEditorField } from './RichTextEditorField';
 
 interface PageEditorPanelProps {
   pages: CmsPage[];
@@ -511,18 +512,13 @@ export const PageEditorPanel: React.FC<PageEditorPanelProps> = ({
                     />
                   </div>
                 ) : (
-                  <div>
-                    <label className="block text-xs font-medium text-stone-600 mb-1">
-                      Texto / Descrição
-                    </label>
-                    <textarea
-                      rows={3}
-                      maxLength={4000}
-                      value={block.body}
-                      onChange={(e) => updateBlock(idx, { body: e.target.value })}
-                      className="w-full px-3 py-1.5 text-sm border border-stone-300 rounded-lg"
-                    />
-                  </div>
+                  <RichTextEditorField
+                    label="Texto / Descrição"
+                    rows={3}
+                    maxLength={4000}
+                    value={block.body}
+                    onChange={(next) => updateBlock(idx, { body: next })}
+                  />
                 )}
 
                 {block.type === 'hero' && (
@@ -834,16 +830,18 @@ export const PageEditorPanel: React.FC<PageEditorPanelProps> = ({
                               className="w-full px-2.5 py-1.5 text-xs border border-stone-300 rounded bg-white"
                             />
 
-                            <textarea
+                            <RichTextEditorField
                               rows={2}
+                              maxLength={400}
+                              showLegend={false}
                               placeholder={
                                 block.type === 'gallery'
-                                  ? 'Legenda da foto'
-                                  : 'Resumo exibido no cartão'
+                                  ? 'Legenda da foto (aceita **negrito**, *itálico*)'
+                                  : 'Resumo exibido no cartão (aceita **negrito**, *itálico*)'
                               }
                               value={sub.description}
-                              onChange={(e) =>
-                                updateSubItem(idx, subIdx, { description: e.target.value })
+                              onChange={(next) =>
+                                updateSubItem(idx, subIdx, { description: next })
                               }
                               className="w-full px-2.5 py-1.5 text-xs border border-stone-300 rounded bg-white"
                             />
@@ -875,12 +873,13 @@ export const PageEditorPanel: React.FC<PageEditorPanelProps> = ({
 
                             {block.type === 'cards_grid' && (
                               <>
-                                <textarea
+                                <RichTextEditorField
                                   rows={3}
+                                  maxLength={4000}
                                   placeholder="Texto completo ao clicar no cartão (opcional)"
                                   value={sub.fullText || ''}
-                                  onChange={(e) =>
-                                    updateSubItem(idx, subIdx, { fullText: e.target.value })
+                                  onChange={(next) =>
+                                    updateSubItem(idx, subIdx, { fullText: next })
                                   }
                                   className="w-full px-2.5 py-1.5 text-xs border border-stone-300 rounded bg-white"
                                 />
@@ -957,7 +956,7 @@ export const PageEditorPanel: React.FC<PageEditorPanelProps> = ({
         <div className="bg-white border border-stone-200 rounded-xl p-10 text-center space-y-3">
           <FileText className="w-8 h-8 text-stone-300 mx-auto" />
           <p className="text-sm text-stone-600">
-            Nenhuma página salva no Firestore ainda. Inicialize os dados padrão na Visão Geral ou crie a primeira página.
+            Nenhuma página cadastrada no banco de dados ainda. Crie a primeira página ou carregue a estrutura padrão na Visão Geral.
           </p>
         </div>
       ) : (

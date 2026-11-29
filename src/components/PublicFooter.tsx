@@ -37,7 +37,7 @@ export const PublicFooter: React.FC<PublicFooterProps> = ({
 
   return (
     <footer className="bg-white border-t border-stone-200 mt-16">
-      <div className="max-w-7xl mx-auto px-6 py-14 grid grid-cols-1 md:grid-cols-12 gap-10">
+      <div className="max-w-5xl mx-auto px-6 py-14 grid grid-cols-1 md:grid-cols-12 gap-10">
         <div className="md:col-span-5 space-y-4">
           {!logoError && settings.logoVerticalUrl ? (
             <img
@@ -113,7 +113,7 @@ export const PublicFooter: React.FC<PublicFooterProps> = ({
       </div>
 
       <div className="border-t border-stone-100 bg-[#FAF8F5]">
-        <div className="max-w-7xl mx-auto px-6 py-4 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-stone-500">
+        <div className="max-w-5xl mx-auto px-6 py-4 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-stone-500">
           <span>
             © {new Date().getFullYear()} {settings.footerText || settings.siteName}
           </span>

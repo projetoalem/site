@@ -47,7 +47,7 @@ create table if not exists public.menus (
 
 create table if not exists public.pages (
   id text primary key check (id ~ '^[a-zA-Z0-9_-]{1,128}$'),
-  slug text not null unique check (slug ~ '^[a-z0-9-/]{1,80}$'),
+  slug text not null unique,
   title text not null check (char_length(title) between 1 and 120),
   seo_description text not null default '' check (char_length(seo_description) <= 300),
   status text not null default 'published' check (status in ('published', 'draft')),
@@ -57,6 +57,9 @@ create table if not exists public.pages (
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()
 );
+
+alter table public.pages drop constraint if exists pages_slug_check;
+alter table public.pages add constraint pages_slug_check check (slug ~ '^[a-z0-9/-]{1,80}$');
 
 create table if not exists public.contact_messages (
   id text primary key check (id ~ '^[a-zA-Z0-9_-]{1,128}$'),

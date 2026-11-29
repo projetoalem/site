@@ -1,6 +1,7 @@
 import React, { useEffect } from 'react';
 import { X } from 'lucide-react';
 import { PageBlockSubItem, SiteSettings } from '../types/cms';
+import { formatInlineRichText } from '../utils/mediaAndSanitize';
 import { BrandImage } from './BrandArtwork';
 
 interface CardDetailModalProps {
@@ -78,11 +79,14 @@ export const CardDetailModal: React.FC<CardDetailModalProps> = ({
               {item.title}
             </h2>
             {item.fullText && item.description && (
-              <p className="text-base text-stone-600 leading-relaxed">{item.description}</p>
+              <p
+                className="text-base text-stone-600 leading-relaxed [&_a]:underline [&_a]:font-medium [&_a]:underline-offset-2"
+                dangerouslySetInnerHTML={{ __html: formatInlineRichText(item.description) }}
+              />
             )}
           </header>
 
-          <div className="space-y-4 text-stone-700 leading-[1.8] text-[15px] sm:text-base max-w-prose">
+          <div className="space-y-4 text-stone-700 leading-[1.8] text-[15px] sm:text-base max-w-prose [&_a]:underline [&_a]:font-medium [&_a]:underline-offset-2">
             {paragraphs.map((p, idx) => (
               <p
                 key={idx}
@@ -91,9 +95,8 @@ export const CardDetailModal: React.FC<CardDetailModalProps> = ({
                     ? 'first-letter:text-4xl first-letter:font-bold first-letter:float-left first-letter:mr-2.5 first-letter:leading-none'
                     : ''
                 }
-              >
-                {p}
-              </p>
+                dangerouslySetInnerHTML={{ __html: formatInlineRichText(p, false) }}
+              />
             ))}
           </div>
         </div>

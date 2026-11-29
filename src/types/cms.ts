@@ -140,7 +140,7 @@ export const BLOCK_TYPE_LABELS: Record<BlockType, string> = {
 export const BLUEPRINT_LIMITS = {
   idMax: 128,
   idPattern: /^[a-zA-Z0-9_-]+$/,
-  pageSlugPattern: /^[a-z0-9-/]+$/,
+  pageSlugPattern: /^[a-z0-9/-]+$/,
   hexColorPattern: /^#[0-9A-Fa-f]{6}$/,
   siteNameMax: 80,
   taglineMax: 160,
@@ -164,7 +164,7 @@ export function sanitizeSlug(input: string, allowSlash = false): string {
     .replace(/[\u0300-\u036f]/g, '')
     .toLowerCase()
     .trim()
-    .replace(allowSlash ? /[^a-z0-9-/]+/g : /[^a-z0-9-]+/g, '-')
+    .replace(allowSlash ? /[^a-z0-9/-]+/g : /[^a-z0-9-]+/g, '-')
     .replace(/-+/g, '-')
     .replace(/^-|-$/g, '');
   return normalized.slice(0, 80) || 'pagina';
