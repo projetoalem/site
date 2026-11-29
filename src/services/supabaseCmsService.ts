@@ -79,7 +79,11 @@ function getClient() {
   return supabase;
 }
 
-function subscribeTable(table: TableName, refresh: () => Promise<void>): () => void {
+function subscribeTable(
+  table: TableName,
+  refresh: () => Promise<void>,
+  onError?: (message: string) => void
+): () => void {
   const client = getClient();
   let active = true;
 
@@ -87,6 +91,9 @@ function subscribeTable(table: TableName, refresh: () => Promise<void>): () => v
     if (!active) return;
     void refresh().catch((err) => {
       console.error(`Supabase refresh error (${table}):`, err);
+      if (onError) {
+        onError(err instanceof Error ? err.message : `Erro ao ler a tabela ${table}.`);
+      }
     });
   };
 
@@ -368,13 +375,20 @@ export function subscribeContactMessagesSupabase(
   });
 }
 
-export function subscribeAdminsSupabase(onData: (items: AdminUser[]) => void): () => void {
+export function subscribeAdminsSupabase(
+  onData: (items: AdminUser[]) => void,
+  onError?: (message: string) => void
+): () => void {
   const client = getClient();
-  return subscribeTable('admins', async () => {
-    const { data, error } = await client.from('admins').select('*');
-    if (error) throw error;
-    onData(((data || []) as AdminRow[]).map(mapAdminRow));
-  });
+  return subscribeTable(
+    'admins',
+    async () => {
+      const { data, error } = await client.from('admins').select('*');
+      if (error) throw new Error(error.message);
+      onData(((data || []) as AdminRow[]).map(mapAdminRow));
+    },
+    onError
+  );
 }
 
 export async function checkIsRegisteredAdminSupabase(
@@ -580,18 +594,43 @@ export async function addAdminUserSupabase(
 ): Promise<void> {
   const client = getClient();
   const cleanEmail = clampString(input.email, 120).toLowerCase();
+  const cleanName = clampString(input.name, 100);
+  const cleanAddedBy = clampString(currentUid, BLUEPRINT_LIMITS.idMax);
   const cleanUid = sanitizeId(input.uid || `adm-${cleanEmail}`);
-  const { error } = await client.from('admins').upsert(
-    {
-      id: cleanUid,
-      email: cleanEmail,
-      name: clampString(input.name, 100),
-      role: input.role,
-      added_by: clampString(currentUid, BLUEPRINT_LIMITS.idMax),
-    },
-    { onConflict: 'id' }
-  );
-  if (error) throw new Error(error.message);
+
+  const { data: existingByEmail, error: lookupError } = await client
+    .from('admins')
+    .select('id')
+    .eq('email', cleanEmail)
+    .maybeSingle();
+
+  if (lookupError) throw new Error(lookupError.message);
+
+  if (existingByEmail?.id) {
+    const { error: updateError } = await client
+      .from('admins')
+      .update({
+        name: cleanName,
+        role: input.role,
+        added_by: cleanAddedBy,
+      })
+      .eq('id', existingByEmail.id);
+
+    if (updateError) throw new Error(updateError.message);
+  } else {
+    const { error } = await client.from('admins').upsert(
+      {
+        id: cleanUid,
+        email: cleanEmail,
+        name: cleanName,
+        role: input.role,
+        added_by: cleanAddedBy,
+      },
+      { onConflict: 'id' }
+    );
+    if (error) throw new Error(error.message);
+  }
+
   notifyTableChanged('admins');
 }
 

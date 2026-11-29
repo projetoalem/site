@@ -120,7 +120,21 @@ $$;
 
 grant execute on function public.is_cms_admin() to authenticated;
 
--- 3. Ativar Row Level Security (RLS) em todas as tabelas
+-- 3. Permissões de acesso às tabelas (a segurança fina é aplicada abaixo via RLS)
+grant usage on schema public to anon, authenticated;
+
+grant select on table public.site_settings, public.menus, public.pages to anon;
+grant insert on table public.contact_messages to anon;
+
+grant select, insert, update, delete on table
+  public.site_settings,
+  public.menus,
+  public.pages,
+  public.contact_messages,
+  public.admins
+to authenticated;
+
+-- 4. Ativar Row Level Security (RLS) em todas as tabelas
 alter table public.site_settings enable row level security;
 alter table public.menus enable row level security;
 alter table public.pages enable row level security;
@@ -239,4 +253,4 @@ create policy "cms_images_admin_delete"
 -- 5. Administrador inicial cadastrado no banco (edite o e-mail abaixo ou adicione outros na tabela public.admins)
 insert into public.admins (id, email, name, role, added_by)
 values ('admin-principal', 'hugoderllyarly@gmail.com', 'Administrador Principal', 'admin', 'sql-setup')
-on conflict (id) do nothing;
+on conflict do nothing;

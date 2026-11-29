@@ -121,7 +121,8 @@ export const AdminsPanel: React.FC<{
   admins: AdminUser[];
   currentUid: string;
   currentEmail?: string | null;
-}> = ({ admins, currentUid, currentEmail }) => {
+  loadError?: string | null;
+}> = ({ admins, currentUid, currentEmail, loadError }) => {
   const [email, setEmail] = useState('');
   const [name, setName] = useState('');
   const [role, setRole] = useState<'admin' | 'editor'>('editor');
@@ -150,6 +151,7 @@ export const AdminsPanel: React.FC<{
   };
 
   const normalizedCurrentEmail = (currentEmail || '').trim().toLowerCase();
+  const displayError = error || loadError;
 
   return (
     <div className="space-y-6">
@@ -167,9 +169,14 @@ export const AdminsPanel: React.FC<{
         </div>
       )}
 
-      {error && (
-        <div className="p-3 bg-rose-50 border border-rose-200 rounded-lg text-xs text-rose-900">
-          {error}
+      {displayError && (
+        <div className="p-3 bg-rose-50 border border-rose-200 rounded-lg text-xs text-rose-900 space-y-1">
+          <p>{displayError}</p>
+          {displayError.toLowerCase().includes('permission denied') && (
+            <p className="text-[11px] text-rose-800">
+              Execute novamente o arquivo <code className="font-mono">supabase/schema.sql</code> no SQL Editor do Supabase para liberar as permissões (<code className="font-mono">GRANT</code>) da tabela <code className="font-mono">admins</code>.
+            </p>
+          )}
         </div>
       )}
 

@@ -96,12 +96,15 @@ export function subscribeContactMessages(onData: (items: ContactMessage[]) => vo
   return subscribeContactMessagesSupabase(onData);
 }
 
-export function subscribeAdmins(onData: (items: AdminUser[]) => void): () => void {
+export function subscribeAdmins(
+  onData: (items: AdminUser[]) => void,
+  onError?: (message: string) => void
+): () => void {
   if (!isSupabaseConfigured) {
     onData([]);
     return () => {};
   }
-  return subscribeAdminsSupabase(onData);
+  return subscribeAdminsSupabase(onData, onError);
 }
 
 export async function checkIsRegisteredAdmin(uid: string, email?: string | null): Promise<boolean> {

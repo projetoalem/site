@@ -12,7 +12,6 @@ import {
   Menu as MenuIcon,
   Palette,
   Shield,
-  Sparkles,
 } from 'lucide-react';
 import {
   CmsAuthUser,
@@ -80,6 +79,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   const [menus, setMenus] = useState<MenuItem[]>([]);
   const [messages, setMessages] = useState<ContactMessage[]>([]);
   const [admins, setAdmins] = useState<AdminUser[]>([]);
+  const [adminsLoadError, setAdminsLoadError] = useState<string | null>(null);
   const [authError, setAuthError] = useState<string | null>(null);
   const [loginEmail, setLoginEmail] = useState('');
   const [loginPassword, setLoginPassword] = useState('');
@@ -93,7 +93,13 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
     const unsubMenus = subscribeAdminMenus(setMenus);
     const unsubPages = subscribeAdminPages(setPages);
     const unsubMessages = subscribeContactMessages(setMessages);
-    const unsubAdmins = subscribeAdmins(setAdmins);
+    const unsubAdmins = subscribeAdmins(
+      (list) => {
+        setAdmins(list);
+        setAdminsLoadError(null);
+      },
+      (msg) => setAdminsLoadError(msg)
+    );
 
     return () => {
       unsubMenus();
@@ -304,7 +310,6 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
 
   const unreadMessages = messages.filter((m) => m.status === 'new').length;
   const totalBlocks = pages.reduce((acc, p) => acc + (p.blocks?.length || 0), 0);
-  const needsSeed = !hasDbSettings || pages.length === 0 || menus.length === 0;
 
   const navItems: Array<{
     id: AdminTab;
@@ -406,29 +411,6 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
         </header>
 
         <main className="p-6 lg:p-8 max-w-6xl w-full space-y-6">
-          {needsSeed && (
-            <div className="bg-white border border-amber-300 rounded-xl p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-              <div className="space-y-1">
-                <h2 className="text-sm font-semibold text-stone-900 flex items-center gap-2">
-                  <Database className="w-4 h-4 text-[#F28C28]" />
-                  Banco de dados pronto para inicialização
-                </h2>
-                <p className="text-xs text-stone-600">
-                  Carregue as páginas, blocos, menus e identidade visual padrão do projeto Além do Recreio no banco de dados para começar a editar.
-                </p>
-              </div>
-              <button
-                type="button"
-                disabled={seeding}
-                onClick={() => handleSeedDefaults(false)}
-                className="inline-flex items-center gap-2 px-4 py-2.5 text-xs font-semibold text-white rounded-lg whitespace-nowrap shrink-0 disabled:opacity-50"
-                style={{ backgroundColor: settings.primaryColor }}
-              >
-                <Sparkles className="w-4 h-4" />
-                {seeding ? 'Inicializando...' : 'Inicializar Conteúdo no Banco'}
-              </button>
-            </div>
-          )}
 
           {seedNotice && (
             <div className="flex items-center gap-2 p-3 bg-emerald-50 border border-emerald-200 rounded-lg text-xs text-emerald-900">
@@ -522,7 +504,12 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
           {activeTab === 'messages' && <MessagesPanel messages={messages} />}
 
           {activeTab === 'admins' && (
-            <AdminsPanel admins={admins} currentUid={user.uid} currentEmail={user.email} />
+            <AdminsPanel
+              admins={admins}
+              currentUid={user.uid}
+              currentEmail={user.email}
+              loadError={adminsLoadError}
+            />
           )}
         </main>
       </div>
