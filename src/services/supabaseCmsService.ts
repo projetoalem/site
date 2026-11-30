@@ -16,6 +16,7 @@ import {
   MenuItem,
   PageBlock,
   RichTextImagePosition,
+  RichTextImageSize,
   sanitizeId,
   sanitizeSlug,
   SiteSettings,
@@ -58,6 +59,13 @@ const VALID_IMAGE_POSITIONS: ReadonlySet<RichTextImagePosition> = new Set([
   'above',
   'middle',
   'below',
+]);
+
+const VALID_IMAGE_SIZES: ReadonlySet<RichTextImageSize> = new Set([
+  'auto',
+  'sm',
+  'md',
+  'original',
 ]);
 
 const VALID_COLOR_OVERRIDES: ReadonlySet<ColorOverrideKey> = new Set([
@@ -129,6 +137,9 @@ function sanitizeBlocks(blocks: PageBlock[]): PageBlock[] {
     imageUrl: clampString(block.imageUrl, BLUEPRINT_LIMITS.urlMax),
     ...(block.imagePosition && VALID_IMAGE_POSITIONS.has(block.imagePosition)
       ? { imagePosition: block.imagePosition }
+      : {}),
+    ...(block.imageSize && VALID_IMAGE_SIZES.has(block.imageSize)
+      ? { imageSize: block.imageSize }
       : {}),
     ...(block.imageCaption ? { imageCaption: clampString(block.imageCaption, 240) } : {}),
     videoUrl: clampString(block.videoUrl, 300),

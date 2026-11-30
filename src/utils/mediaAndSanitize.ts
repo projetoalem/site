@@ -83,14 +83,20 @@ export function formatInlineRichText(rawText: string, preserveLineBreaks = true)
   if (!rawText) return '';
   ensurePurifyHooks();
 
-  // Transforma atalhos **negrito** e *itálico* apenas fora de tags HTML (preservando URLs em href)
+  // Transforma atalhos ***negrito+itálico***, **negrito** e *itálico* apenas fora de tags HTML (preservando URLs em href)
   const parts = rawText.split(/(<[^>]+>)/g);
   const transformed = parts
     .map((segment, index) => {
       if (index % 2 === 1) return segment;
       let next = segment
-        .replace(/\*\*([^*\n]+?)\*\*/g, '<strong>$1</strong>')
-        .replace(/(^|[\s(>])\*([^*\n]+?)\*(?=$|[\s.,;:!?)<])/g, '$1<em>$2</em>');
+        .replace(/\*\*\*([^*\n]+?)\*\*\*/g, '<strong><em>$1</em></strong>')
+        .replace(/(^|[^*])\*\*([^*\n]+?)\*\*/g, '$1<strong>$2</strong>')
+        .replace(
+          /(^|[\s(>*])\*([^\s*\n](?:[^*\n]*?[^\s*\n])?)\*(?=$|[\s.,;:!?)<*])/g,
+          '$1<em>$2</em>'
+        )
+        .replace(/\*\*\*([^*\n]+?)\*\*\*/g, '<strong><em>$1</em></strong>')
+        .replace(/(^|[^*])\*\*([^*\n]+?)\*\*/g, '$1<strong>$2</strong>');
       if (preserveLineBreaks) {
         next = next.replace(/\r?\n/g, '<br />');
       }

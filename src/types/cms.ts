@@ -75,6 +75,8 @@ export type TextAlignKey = 'left' | 'center' | 'right' | 'justify';
 
 export type RichTextImagePosition = 'right' | 'left' | 'above' | 'middle' | 'below';
 
+export type RichTextImageSize = 'auto' | 'sm' | 'md' | 'original';
+
 export type ColorOverrideKey =
   | 'auto'
   | 'purple'
@@ -117,6 +119,7 @@ export interface PageBlock {
   ctaUrl: string;
   imageUrl?: string;
   imagePosition?: RichTextImagePosition;
+  imageSize?: RichTextImageSize;
   imageCaption?: string;
   videoUrl?: string;
   columns?: 2 | 3 | 4 | 5 | 6;

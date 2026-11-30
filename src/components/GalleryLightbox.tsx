@@ -76,14 +76,16 @@ export const GalleryLightbox: React.FC<GalleryLightboxProps> = ({
       >
         <div className="px-3 py-1.5 rounded-full bg-white/90 border border-stone-900/15 shadow-xs text-xs font-medium text-stone-700 tabular-nums">
           <span>
-            Foto {activeIndex + 1} de {items.length}
+            {items.length > 1
+              ? `Foto ${activeIndex + 1} de ${items.length}`
+              : 'Imagem ampliada'}
           </span>
         </div>
         <button
           type="button"
           onClick={onClose}
           className="p-2 rounded-full bg-white/90 hover:bg-white text-stone-700 border border-stone-900/15 shadow-xs transition-colors"
-          aria-label="Fechar galeria"
+          aria-label={items.length > 1 ? 'Fechar galeria' : 'Fechar imagem'}
         >
           <X className="w-5 h-5" />
         </button>

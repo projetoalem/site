@@ -5,6 +5,7 @@ import {
   ArrowUp,
   CheckCircle2,
   ChevronDown,
+  ChevronRight,
   Copy,
   Edit3,
   Eye,
@@ -32,6 +33,7 @@ import {
   PageBlockSubItem,
   PublishStatus,
   resolveBlockBackgroundKey,
+  RichTextImageSize,
   SiteSettings,
   sanitizeSlug,
 } from '../../types/cms';
@@ -196,6 +198,7 @@ export const PageEditorPanel: React.FC<PageEditorPanelProps> = ({
     Record<string, 'none' | 'page' | 'external'>
   >({});
   const [expandedFineColors, setExpandedFineColors] = useState<Record<string, boolean>>({});
+  const [expandedBlocks, setExpandedBlocks] = useState<Record<string, boolean>>({});
   const [copyHint, setCopyHint] = useState<string | null>(null);
 
   const backgroundOptions: Array<{ key: BlockBackgroundKey; label: string; hex: string }> = [
@@ -228,6 +231,7 @@ export const PageEditorPanel: React.FC<PageEditorPanelProps> = ({
   ];
 
   const startNewPage = () => {
+    const starterBlock = createEmptyBlock('rich_text');
     setIsNew(true);
     setNotice(null);
     setCopyHint(null);
@@ -236,6 +240,7 @@ export const PageEditorPanel: React.FC<PageEditorPanelProps> = ({
     setPreviewLinkNotice(null);
     setItemActionModes({});
     setExpandedFineColors({});
+    setExpandedBlocks({ [starterBlock.id]: true });
     setEditingPage({
       id: '',
       slug: '',
@@ -243,7 +248,7 @@ export const PageEditorPanel: React.FC<PageEditorPanelProps> = ({
       seoDescription: '',
       status: 'draft',
       showInSitemap: true,
-      blocks: [createEmptyBlock('rich_text')],
+      blocks: [starterBlock],
     });
   };
 
@@ -256,6 +261,7 @@ export const PageEditorPanel: React.FC<PageEditorPanelProps> = ({
     setPreviewLinkNotice(null);
     setItemActionModes({});
     setExpandedFineColors({});
+    setExpandedBlocks({});
     setEditingPage(JSON.parse(JSON.stringify(page)) as CmsPage);
   };
 
@@ -287,6 +293,7 @@ export const PageEditorPanel: React.FC<PageEditorPanelProps> = ({
     setPreviewLinkNotice(null);
     setItemActionModes({});
     setExpandedFineColors({});
+    setExpandedBlocks({});
     setCopyHint(
       `Cópia criada a partir de "${page.title}". Ajuste o título, o slug e clique em Salvar Página quando finalizar.`
     );
@@ -357,6 +364,7 @@ export const PageEditorPanel: React.FC<PageEditorPanelProps> = ({
     const next = [...editingPage.blocks];
     next.splice(index + 1, 0, cloned);
     setEditingPage({ ...editingPage, blocks: next });
+    setExpandedBlocks((prev) => ({ ...prev, [cloned.id]: true }));
   };
 
   const removeBlock = (index: number) => {
@@ -767,9 +775,35 @@ export const PageEditorPanel: React.FC<PageEditorPanelProps> = ({
         {/* Modular Block Builder */}
         <div className="space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-3">
-            <h3 className="text-sm font-semibold text-stone-900">
-              Blocos da Página ({editingPage.blocks.length}/20)
-            </h3>
+            <div className="flex flex-wrap items-center gap-3">
+              <h3 className="text-sm font-semibold text-stone-900">
+                Blocos da Página ({editingPage.blocks.length}/20)
+              </h3>
+              {editingPage.blocks.length > 0 && (
+                <div className="inline-flex items-center gap-1.5 text-[11px]">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const next: Record<string, boolean> = {};
+                      editingPage.blocks.forEach((b) => {
+                        next[b.id] = true;
+                      });
+                      setExpandedBlocks(next);
+                    }}
+                    className="px-2 py-1 rounded border border-stone-200 bg-white text-stone-600 hover:bg-stone-50 hover:text-stone-900 font-medium"
+                  >
+                    Expandir tudo
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setExpandedBlocks({})}
+                    className="px-2 py-1 rounded border border-stone-200 bg-white text-stone-600 hover:bg-stone-50 hover:text-stone-900 font-medium"
+                  >
+                    Recolher tudo
+                  </button>
+                </div>
+              )}
+            </div>
             <div className="flex items-center gap-2">
               <select
                 value={newBlockType}
@@ -785,12 +819,14 @@ export const PageEditorPanel: React.FC<PageEditorPanelProps> = ({
               <button
                 type="button"
                 disabled={editingPage.blocks.length >= 20}
-                onClick={() =>
+                onClick={() => {
+                  const created = createEmptyBlock(newBlockType);
                   setEditingPage({
                     ...editingPage,
-                    blocks: [...editingPage.blocks, createEmptyBlock(newBlockType)],
-                  })
-                }
+                    blocks: [...editingPage.blocks, created],
+                  });
+                  setExpandedBlocks((prev) => ({ ...prev, [created.id]: true }));
+                }}
                 className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold text-white bg-[#2E8B8E] hover:opacity-90 rounded-lg disabled:opacity-50"
               >
                 <Plus className="w-3.5 h-3.5" />
@@ -873,29 +909,72 @@ export const PageEditorPanel: React.FC<PageEditorPanelProps> = ({
                 (block.buttonColorKey && block.buttonColorKey !== 'auto')
             );
             const isFineColorsOpen = Boolean(expandedFineColors[block.id]);
+            const isBlockExpanded = Boolean(expandedBlocks[block.id]);
+            const summaryTitle = (block.heading || block.subheading || '').trim();
+            const itemCount =
+              block.type === 'pillars' ||
+              block.type === 'cards_grid' ||
+              block.type === 'gallery' ||
+              block.type === 'logo_strip'
+                ? (block.items || []).length
+                : 0;
 
             return (
               <div
                 key={block.id}
-                className={`rounded-xl p-5 space-y-4 transition-colors ${
+                className={`rounded-xl transition-colors ${
+                  isBlockExpanded ? 'p-5 space-y-4' : 'px-5 py-3.5'
+                } ${
                   block.hidden
                     ? 'bg-stone-50/80 border border-dashed border-stone-300 opacity-85'
                     : 'bg-white border border-stone-200'
                 }`}
               >
-                <div className="flex flex-wrap items-center justify-between gap-3 border-b border-stone-100 pb-3">
-                  <div className="flex flex-wrap items-center gap-2 text-xs">
-                    <span className="font-mono-tabular text-stone-400">#{idx + 1}</span>
-                    <span className="font-semibold text-stone-900">
+                <div
+                  className={`flex flex-wrap items-center justify-between gap-3 ${
+                    isBlockExpanded ? 'border-b border-stone-100 pb-3' : ''
+                  }`}
+                >
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setExpandedBlocks((prev) => ({
+                        ...prev,
+                        [block.id]: !prev[block.id],
+                      }))
+                    }
+                    aria-expanded={isBlockExpanded}
+                    className="flex flex-wrap items-center gap-2 text-xs text-left min-w-0 flex-1 group py-0.5"
+                    title={isBlockExpanded ? 'Recolher bloco' : 'Abrir edição deste bloco'}
+                  >
+                    <span className="p-1 rounded border border-stone-200 bg-stone-50 text-stone-600 group-hover:bg-stone-100 group-hover:text-stone-900 shrink-0">
+                      {isBlockExpanded ? (
+                        <ChevronDown className="w-3.5 h-3.5" />
+                      ) : (
+                        <ChevronRight className="w-3.5 h-3.5" />
+                      )}
+                    </span>
+                    <span className="font-mono-tabular text-stone-400 shrink-0">#{idx + 1}</span>
+                    <span className="font-semibold text-stone-900 shrink-0">
                       {BLOCK_TYPE_LABELS[block.type] || block.type}
                     </span>
-                    {block.hidden && (
-                      <span className="text-[11px] font-medium text-amber-700">
-                        · Oculto no site público
+                    {summaryTitle && (
+                      <span className="text-stone-500 truncate max-w-[200px] sm:max-w-[320px]">
+                        — {summaryTitle}
                       </span>
                     )}
-                  </div>
-                  <div className="flex flex-wrap items-center gap-1">
+                    {itemCount > 0 && (
+                      <span className="text-[11px] text-stone-400 shrink-0 tabular-nums">
+                        ({itemCount} {itemCount === 1 ? 'item' : 'itens'})
+                      </span>
+                    )}
+                    {block.hidden && (
+                      <span className="text-[11px] font-medium text-amber-700 shrink-0">
+                        · Oculto
+                      </span>
+                    )}
+                  </button>
+                  <div className="flex flex-wrap items-center gap-1 shrink-0">
                     <button
                       type="button"
                       onClick={() => updateBlock(idx, { hidden: !block.hidden })}
@@ -960,7 +1039,9 @@ export const PageEditorPanel: React.FC<PageEditorPanelProps> = ({
                   </div>
                 </div>
 
-                <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+                {isBlockExpanded && (
+                  <>
+                    <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
                   <div>
                     <label className="block text-xs font-medium text-stone-600 mb-1">
                       Subtítulo / Kicker
@@ -1032,6 +1113,7 @@ export const PageEditorPanel: React.FC<PageEditorPanelProps> = ({
                               imageUrl: '',
                               imageCaption: '',
                               imagePosition: undefined,
+                              imageSize: undefined,
                             })
                           }
                           className="inline-flex items-center gap-1 px-2 py-1 text-[11px] font-medium text-rose-700 bg-white border border-rose-200 rounded-md hover:bg-rose-50"
@@ -1048,7 +1130,7 @@ export const PageEditorPanel: React.FC<PageEditorPanelProps> = ({
                       placeholder="https://... ou envie um PNG transparente / foto para a seção"
                     />
                     {block.type === 'rich_text' && Boolean(block.imageUrl?.trim()) && (
-                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
+                      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-1">
                         <div>
                           <label className="block text-[11px] font-semibold text-stone-600 mb-1">
                             Posição da Imagem
@@ -1076,6 +1158,25 @@ export const PageEditorPanel: React.FC<PageEditorPanelProps> = ({
                         </div>
                         <div>
                           <label className="block text-[11px] font-semibold text-stone-600 mb-1">
+                            Tamanho da Imagem
+                          </label>
+                          <select
+                            value={block.imageSize || 'auto'}
+                            onChange={(e) =>
+                              updateBlock(idx, {
+                                imageSize: e.target.value as RichTextImageSize,
+                              })
+                            }
+                            className="w-full px-2.5 py-1.5 text-xs border border-stone-300 rounded-md bg-white"
+                          >
+                            <option value="auto">Automático (ajusta ao bloco)</option>
+                            <option value="sm">Pequeno</option>
+                            <option value="md">Médio</option>
+                            <option value="original">Tamanho real (original)</option>
+                          </select>
+                        </div>
+                        <div>
+                          <label className="block text-[11px] font-semibold text-stone-600 mb-1">
                             Legenda / Crédito da foto (opcional)
                           </label>
                           <input
@@ -1092,7 +1193,7 @@ export const PageEditorPanel: React.FC<PageEditorPanelProps> = ({
                       </div>
                     )}
                     <p className="text-[11px] text-stone-500">
-                      Se deixar vazio, a seção exibe apenas o texto e botões (sem nenhuma imagem automática). Imagens PNG transparentes aparecem diretamente sobre o fundo da seção.
+                      Se deixar vazio, a seção exibe apenas o texto e botões (sem nenhuma imagem automática). Imagens PNG transparentes aparecem diretamente sobre o fundo da seção; ao clicar na foto no site, ela abre ampliada.
                     </p>
                   </div>
                 )}
@@ -2099,6 +2200,8 @@ export const PageEditorPanel: React.FC<PageEditorPanelProps> = ({
                       })}
                     </div>
                   </div>
+                )}
+                  </>
                 )}
               </div>
             );

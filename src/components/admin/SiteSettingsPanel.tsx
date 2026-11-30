@@ -413,6 +413,7 @@ export const SiteSettingsPanel: React.FC<SiteSettingsPanelProps> = ({ settings, 
               </button>
             </div>
             <SiteLoadingScreen
+              forceMotion
               palette={
                 loaderPreviewMode === 'palette'
                   ? {

@@ -31,40 +31,54 @@
   font-variant-numeric: tabular-nums;
 }
 
-@keyframes cms-square-wave {
-  0%,
+@keyframes cms-band-ltr {
+  0% {
+    transform: translate3d(-115%, 0, 0);
+  }
   100% {
-    transform: translateY(0) scale(0.72);
-    opacity: 0.38;
-  }
-  35% {
-    transform: translateY(-6px) scale(1.12);
-    opacity: 1;
-  }
-  70% {
-    transform: translateY(0) scale(0.85);
-    opacity: 0.65;
+    transform: translate3d(108vw, 0, 0);
   }
 }
 
-@keyframes cms-square-fade {
+@keyframes cms-band-rtl {
+  0% {
+    transform: translate3d(108vw, 0, 0);
+  }
+  100% {
+    transform: translate3d(-115%, 0, 0);
+  }
+}
+
+@keyframes cms-band-breath {
   0%,
   100% {
-    opacity: 0.35;
+    opacity: 0.18;
   }
   50% {
     opacity: 1;
   }
 }
 
-.cms-square-loader {
-  animation: cms-square-wave 1.2s ease-in-out infinite;
-  will-change: transform, opacity;
+.cms-band-ltr {
+  animation-name: cms-band-ltr;
+  animation-timing-function: linear;
+  animation-iteration-count: infinite;
+  will-change: transform;
+}
+
+.cms-band-rtl {
+  animation-name: cms-band-rtl;
+  animation-timing-function: linear;
+  animation-iteration-count: infinite;
+  will-change: transform;
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .cms-square-loader {
-    animation: cms-square-fade 1.4s ease-in-out infinite;
+  .cms-band-ltr:not(.cms-band-force),
+  .cms-band-rtl:not(.cms-band-force) {
+    animation-name: cms-band-breath;
+    animation-timing-function: ease-in-out;
+    animation-duration: 1.8s !important;
+    transform: translate3d(var(--reduced-x, 18vw), 0, 0);
   }
 }
-

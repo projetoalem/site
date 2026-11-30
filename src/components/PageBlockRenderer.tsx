@@ -21,6 +21,7 @@ import {
   PageBlock,
   PageBlockSubItem,
   resolveBlockBackgroundKey,
+  RichTextImageSize,
   SiteSettings,
   TextAlignKey,
 } from '../types/cms';
@@ -811,6 +812,8 @@ const SingleBlock: React.FC<SingleBlockProps> = ({
           alt={block.imageCaption || block.heading || settings.siteName}
           caption={block.imageCaption}
           variant={variant}
+          imageSize={block.imageSize || 'auto'}
+          onOpenImage={() => setLightboxIndex(0)}
           orderClass={imagePosition === 'left' ? 'lg:order-1' : undefined}
           mutedClass={theme.mutedClass}
           mutedStyle={theme.mutedStyle}
@@ -898,6 +901,23 @@ const SingleBlock: React.FC<SingleBlockProps> = ({
 
           {isSideBySide && renderSectionImage('side')}
         </div>
+
+        {sectionImage && (
+          <GalleryLightbox
+            items={[
+              {
+                title: block.imageCaption ? '' : block.heading || '',
+                description: block.imageCaption || '',
+                meta: '',
+                imageUrl: sectionImage,
+              },
+            ]}
+            activeIndex={lightboxIndex}
+            settings={settings}
+            onChangeIndex={setLightboxIndex}
+            onClose={() => setLightboxIndex(null)}
+          />
+        )}
       </section>
     );
   }
@@ -1402,6 +1422,8 @@ const HeroImageDisplay: React.FC<{
   alt: string;
   caption?: string;
   variant?: 'side' | 'wide';
+  imageSize?: RichTextImageSize;
+  onOpenImage?: () => void;
   orderClass?: string;
   mutedClass?: string;
   mutedStyle?: React.CSSProperties;
@@ -1410,6 +1432,8 @@ const HeroImageDisplay: React.FC<{
   alt,
   caption,
   variant = 'side',
+  imageSize = 'auto',
+  onOpenImage,
   orderClass = '',
   mutedClass = 'text-stone-500',
   mutedStyle,
@@ -1424,16 +1448,58 @@ const HeroImageDisplay: React.FC<{
 
   const cleanCaption = (caption || '').trim();
 
+  const sizeClass =
+    variant === 'wide'
+      ? imageSize === 'sm'
+        ? 'w-auto max-w-xs sm:max-w-sm max-h-[260px]'
+        : imageSize === 'md'
+          ? 'w-auto max-w-full sm:max-w-lg max-h-[380px]'
+          : imageSize === 'original'
+            ? 'w-auto h-auto max-w-full'
+            : 'w-auto max-w-full max-h-[520px]'
+      : imageSize === 'sm'
+        ? 'w-auto max-w-[240px] max-h-[220px]'
+        : imageSize === 'md'
+          ? 'w-auto max-w-full max-h-[340px]'
+          : imageSize === 'original'
+            ? 'w-auto h-auto max-w-full'
+            : 'w-full h-auto max-h-[440px]';
+
+  const imgElement = (
+    <img
+      src={src}
+      alt={alt}
+      referrerPolicy="no-referrer"
+      onError={() => setFailed(true)}
+      className={`${sizeClass} object-contain mx-auto rounded-2xl transition-transform duration-300 ${
+        onOpenImage ? 'group-hover:scale-[1.015]' : ''
+      }`}
+    />
+  );
+
+  const imageWrapper = onOpenImage ? (
+    <button
+      type="button"
+      onClick={onOpenImage}
+      className="group relative inline-flex items-center justify-center max-w-full mx-auto rounded-2xl cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-stone-900/40"
+      aria-label={`Ampliar imagem: ${alt}`}
+    >
+      {imgElement}
+      <span
+        className="absolute right-3 top-3 p-2 rounded-lg bg-stone-900/70 text-white opacity-0 group-hover:opacity-100 transition-opacity pointer-events-none"
+        aria-hidden="true"
+      >
+        <Expand className="w-4 h-4" />
+      </span>
+    </button>
+  ) : (
+    imgElement
+  );
+
   if (variant === 'wide') {
     return (
-      <figure className="w-full space-y-2">
-        <img
-          src={src}
-          alt={alt}
-          referrerPolicy="no-referrer"
-          onError={() => setFailed(true)}
-          className="w-auto max-w-full max-h-[520px] object-contain mx-auto rounded-2xl"
-        />
+      <figure className="w-full flex flex-col items-center space-y-2">
+        {imageWrapper}
         {cleanCaption && (
           <figcaption
             className={`text-xs text-center leading-relaxed ${mutedClass}`}
@@ -1448,13 +1514,7 @@ const HeroImageDisplay: React.FC<{
 
   return (
     <figure className={`lg:col-span-5 flex flex-col items-center justify-center space-y-2 ${orderClass}`}>
-      <img
-        src={src}
-        alt={alt}
-        referrerPolicy="no-referrer"
-        onError={() => setFailed(true)}
-        className="w-full h-auto max-h-[440px] object-contain mx-auto rounded-2xl"
-      />
+      {imageWrapper}
       {cleanCaption && (
         <figcaption
           className={`text-xs text-center leading-relaxed ${mutedClass}`}
