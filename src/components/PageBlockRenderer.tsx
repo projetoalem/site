@@ -48,6 +48,11 @@ interface BlockTheme {
   bodyClass: string;
   proseClass: string;
   mutedClass: string;
+  headingStyle?: React.CSSProperties;
+  bodyStyle?: React.CSSProperties;
+  proseStyle?: React.CSSProperties;
+  mutedStyle?: React.CSSProperties;
+  effectiveIsDarkTextBase: boolean;
   borderClass: string;
   barColor: string;
   kickerColor: string;
@@ -196,6 +201,21 @@ function getBlockTheme(block: PageBlock, settings: SiteSettings): BlockTheme {
     ? 'border border-black/25 shadow-xs'
     : 'border border-black/15';
 
+  const overrideTextHex = resolveOverrideHex(block.textColorKey, settings);
+  const headingStyle = overrideTextHex ? { color: overrideTextHex } : undefined;
+  const bodyStyle = overrideTextHex
+    ? { color: hexToRgba(overrideTextHex, 0.92) }
+    : undefined;
+  const proseStyle = overrideTextHex
+    ? { color: hexToRgba(overrideTextHex, 0.94) }
+    : undefined;
+  const mutedStyle = overrideTextHex
+    ? { color: hexToRgba(overrideTextHex, 0.78) }
+    : undefined;
+  const effectiveIsDarkTextBase = overrideTextHex
+    ? getRelativeLuminance(overrideTextHex) > 0.38
+    : isDarkBg;
+
   return {
     bgKey,
     accentKey,
@@ -205,6 +225,11 @@ function getBlockTheme(block: PageBlock, settings: SiteSettings): BlockTheme {
     bodyClass: isDarkBg ? 'text-white/90' : 'text-stone-600',
     proseClass: isDarkBg ? 'text-white/90' : 'text-stone-700',
     mutedClass: isDarkBg ? 'text-white/75' : 'text-stone-500',
+    headingStyle,
+    bodyStyle,
+    proseStyle,
+    mutedStyle,
+    effectiveIsDarkTextBase,
     borderClass: isDarkBg ? 'border-black/20' : 'border-stone-900/12',
     barColor,
     kickerColor,
@@ -361,6 +386,7 @@ const SingleBlock: React.FC<SingleBlockProps> = ({
             )}
             <h1
               className={`text-3xl sm:text-4xl lg:text-5xl font-bold leading-[1.15] [text-wrap:balance] ${theme.headingClass}`}
+              style={theme.headingStyle}
             >
               {block.heading}
             </h1>
@@ -369,6 +395,7 @@ const SingleBlock: React.FC<SingleBlockProps> = ({
                 className={`text-base sm:text-lg leading-relaxed ${
                   block.bodyAlign && block.bodyAlign !== 'left' ? 'w-full' : 'max-w-2xl'
                 } [&_a]:underline [&_a]:font-medium [&_a]:underline-offset-2 ${theme.bodyClass} ${bodyAlignClass}`}
+                style={theme.bodyStyle}
                 dangerouslySetInnerHTML={{ __html: formatInlineRichText(block.body) }}
               />
             )}
@@ -396,7 +423,7 @@ const SingleBlock: React.FC<SingleBlockProps> = ({
 
   if (block.type === 'pillars') {
     const items = block.items || [];
-    const cardTheme = getCardTheme(block, settings, theme.isDarkBg);
+    const cardTheme = getCardTheme(block, settings, theme.effectiveIsDarkTextBase);
     const effectiveCols = block.columns || (items.length === 3 ? 3 : 4);
     const colClass =
       effectiveCols === 2
@@ -427,12 +454,14 @@ const SingleBlock: React.FC<SingleBlockProps> = ({
             )}
             <h2
               className={`text-2xl sm:text-3xl font-bold [text-wrap:balance] ${theme.headingClass}`}
+              style={theme.headingStyle}
             >
               {block.heading}
             </h2>
             {block.body && (
               <p
                 className={`leading-relaxed [&_a]:underline [&_a]:font-medium [&_a]:underline-offset-2 ${theme.bodyClass} ${bodyAlignClass}`}
+                style={theme.bodyStyle}
                 dangerouslySetInnerHTML={{ __html: formatInlineRichText(block.body) }}
               />
             )}
@@ -535,7 +564,7 @@ const SingleBlock: React.FC<SingleBlockProps> = ({
 
   if (block.type === 'cards_grid') {
     const allItems = block.items || [];
-    const cardTheme = getCardTheme(block, settings, theme.isDarkBg);
+    const cardTheme = getCardTheme(block, settings, theme.effectiveIsDarkTextBase);
     const cardActionColor = cardTheme.isDark
       ? getRelativeLuminance(theme.accentRaw) > 0.38
         ? theme.accentRaw
@@ -581,12 +610,14 @@ const SingleBlock: React.FC<SingleBlockProps> = ({
               )}
               <h2
                 className={`text-2xl sm:text-3xl font-bold [text-wrap:balance] ${theme.headingClass}`}
+                style={theme.headingStyle}
               >
                 {block.heading}
               </h2>
               {block.body && (
                 <p
                   className={`leading-relaxed [&_a]:underline [&_a]:font-medium [&_a]:underline-offset-2 ${theme.bodyClass} ${bodyAlignClass}`}
+                  style={theme.bodyStyle}
                   dangerouslySetInnerHTML={{ __html: formatInlineRichText(block.body) }}
                 />
               )}
@@ -756,14 +787,51 @@ const SingleBlock: React.FC<SingleBlockProps> = ({
   if (block.type === 'rich_text') {
     const paragraphs = (block.body || '').split(/\n+/).filter(Boolean);
     const sectionImage = (block.imageUrl || '').trim();
+    const imagePosition = block.imagePosition || 'right';
+    const isSideBySide =
+      Boolean(sectionImage) && (imagePosition === 'right' || imagePosition === 'left');
+    const isStacked = Boolean(sectionImage) && !isSideBySide;
+    const proseWidthClass =
+      block.bodyAlign && block.bodyAlign !== 'left'
+        ? 'w-full'
+        : isStacked
+          ? 'max-w-none'
+          : 'max-w-prose';
+    const splitIndex = paragraphs.length > 1 ? 1 : paragraphs.length;
+    const leadParagraphs =
+      imagePosition === 'middle' ? paragraphs.slice(0, splitIndex) : paragraphs;
+    const tailParagraphs =
+      imagePosition === 'middle' ? paragraphs.slice(splitIndex) : [];
+
+    const renderSectionImage = (variant: 'side' | 'wide') => {
+      if (!sectionImage) return null;
+      return (
+        <HeroImageDisplay
+          src={sectionImage}
+          alt={block.imageCaption || block.heading || settings.siteName}
+          caption={block.imageCaption}
+          variant={variant}
+          orderClass={imagePosition === 'left' ? 'lg:order-1' : undefined}
+          mutedClass={theme.mutedClass}
+          mutedStyle={theme.mutedStyle}
+        />
+      );
+    };
+
     return (
       <section className={sectionClass} style={{ backgroundColor: theme.bgHex }}>
         <div
           className={`max-w-5xl mx-auto px-6 py-14 sm:py-18 ${
-            sectionImage ? 'grid grid-cols-1 lg:grid-cols-12 gap-10 items-center' : ''
+            isSideBySide ? 'grid grid-cols-1 lg:grid-cols-12 gap-10 items-center' : ''
           }`}
         >
-          <div className={`${sectionImage ? 'lg:col-span-7' : 'max-w-3xl'} space-y-6`}>
+          <div
+            className={`${
+              isSideBySide
+                ? `lg:col-span-7 ${imagePosition === 'left' ? 'lg:order-2' : ''}`
+                : 'max-w-3xl'
+            } space-y-6`}
+          >
             <div
               className="h-1 w-12 rounded-full"
               style={{ backgroundColor: theme.barColor }}
@@ -779,33 +847,40 @@ const SingleBlock: React.FC<SingleBlockProps> = ({
             )}
             <h2
               className={`text-3xl sm:text-4xl font-bold leading-tight [text-wrap:balance] ${theme.headingClass}`}
+              style={theme.headingStyle}
             >
               {block.heading}
             </h2>
-            <div
-              className={`border-t ${theme.borderClass} pt-6 space-y-4 ${
-                block.bodyAlign && block.bodyAlign !== 'left' ? 'w-full' : 'max-w-prose'
-              } leading-[1.8] [&_a]:underline [&_a]:font-medium [&_a]:underline-offset-2 ${theme.proseClass} ${bodyAlignClass}`}
-            >
-              {paragraphs.map((p, idx) => {
-                const useDropCap =
-                  idx === 0 &&
-                  (!block.bodyAlign ||
-                    block.bodyAlign === 'left' ||
-                    block.bodyAlign === 'justify');
-                return (
+
+            {isStacked && imagePosition === 'above' && renderSectionImage('wide')}
+
+            {paragraphs.length > 0 && (
+              <div
+                className={`border-t ${theme.borderClass} pt-6 space-y-4 ${proseWidthClass} leading-[1.8] [&_a]:underline [&_a]:font-medium [&_a]:underline-offset-2 ${theme.proseClass} ${bodyAlignClass}`}
+                style={theme.proseStyle}
+              >
+                {leadParagraphs.map((p, idx) => (
                   <p
                     key={idx}
-                    className={
-                      useDropCap
-                        ? 'first-letter:text-5xl first-letter:font-bold first-letter:float-left first-letter:mr-3 first-letter:leading-none'
-                        : ''
-                    }
                     dangerouslySetInnerHTML={{ __html: formatInlineRichText(p, false) }}
                   />
-                );
-              })}
-            </div>
+                ))}
+
+                {isStacked && imagePosition === 'middle' && (
+                  <div className="py-3">{renderSectionImage('wide')}</div>
+                )}
+
+                {tailParagraphs.map((p, idx) => (
+                  <p
+                    key={`tail-${idx}`}
+                    dangerouslySetInnerHTML={{ __html: formatInlineRichText(p, false) }}
+                  />
+                ))}
+              </div>
+            )}
+
+            {isStacked && imagePosition === 'below' && renderSectionImage('wide')}
+
             {block.ctaLabel && (
               <div className="pt-2">
                 <button
@@ -821,9 +896,7 @@ const SingleBlock: React.FC<SingleBlockProps> = ({
             )}
           </div>
 
-          {sectionImage && (
-            <HeroImageDisplay src={sectionImage} alt={block.heading || settings.siteName} />
-          )}
+          {isSideBySide && renderSectionImage('side')}
         </div>
       </section>
     );
@@ -861,12 +934,14 @@ const SingleBlock: React.FC<SingleBlockProps> = ({
             )}
             <h2
               className={`text-2xl sm:text-3xl font-bold [text-wrap:balance] ${theme.headingClass}`}
+              style={theme.headingStyle}
             >
               {block.heading}
             </h2>
             {block.body && (
               <p
                 className={`leading-relaxed [&_a]:underline [&_a]:font-medium [&_a]:underline-offset-2 ${theme.bodyClass} ${bodyAlignClass}`}
+                style={theme.bodyStyle}
                 dangerouslySetInnerHTML={{ __html: formatInlineRichText(block.body) }}
               />
             )}
@@ -973,6 +1048,7 @@ const SingleBlock: React.FC<SingleBlockProps> = ({
               {block.heading && (
                 <h2
                   className={`text-2xl sm:text-3xl font-bold [text-wrap:balance] ${theme.headingClass}`}
+                  style={theme.headingStyle}
                 >
                   {block.heading}
                 </h2>
@@ -980,6 +1056,7 @@ const SingleBlock: React.FC<SingleBlockProps> = ({
               {block.body && (
                 <p
                   className={`leading-relaxed [&_a]:underline [&_a]:font-medium [&_a]:underline-offset-2 ${theme.bodyClass} ${bodyAlignClass}`}
+                  style={theme.bodyStyle}
                   dangerouslySetInnerHTML={{ __html: formatInlineRichText(block.body) }}
                 />
               )}
@@ -987,7 +1064,10 @@ const SingleBlock: React.FC<SingleBlockProps> = ({
           )}
 
           {items.length === 0 ? (
-            <div className={`border ${theme.borderClass} rounded-xl p-8 text-center text-sm ${theme.mutedClass}`}>
+            <div
+              className={`border ${theme.borderClass} rounded-xl p-8 text-center text-sm ${theme.mutedClass}`}
+              style={theme.mutedStyle}
+            >
               Nenhum logo ou apoiador adicionado nesta faixa ainda.
             </div>
           ) : (
@@ -1004,6 +1084,7 @@ const SingleBlock: React.FC<SingleBlockProps> = ({
                     {category && (
                       <span
                         className={`text-[11px] font-semibold uppercase tracking-[0.16em] text-center ${theme.mutedClass}`}
+                        style={theme.mutedStyle}
                       >
                         {category}
                       </span>
@@ -1019,6 +1100,7 @@ const SingleBlock: React.FC<SingleBlockProps> = ({
                       ) : (
                         <span
                           className={`text-base font-semibold text-center leading-snug ${theme.headingClass}`}
+                          style={theme.headingStyle}
                         >
                           {item.title || `Parceiro ${idx + 1}`}
                         </span>
@@ -1027,6 +1109,7 @@ const SingleBlock: React.FC<SingleBlockProps> = ({
                     {caption && (
                       <span
                         className={`text-xs leading-snug text-center ${theme.bodyClass}`}
+                        style={theme.bodyStyle}
                       >
                         {caption}
                       </span>
@@ -1125,12 +1208,14 @@ const SingleBlock: React.FC<SingleBlockProps> = ({
             )}
             <h2
               className={`text-2xl sm:text-3xl font-bold [text-wrap:balance] ${theme.headingClass}`}
+              style={theme.headingStyle}
             >
               {block.heading}
             </h2>
             {block.body && (
               <p
                 className={`leading-relaxed [&_a]:underline [&_a]:font-medium [&_a]:underline-offset-2 ${theme.bodyClass} ${bodyAlignClass}`}
+                style={theme.bodyStyle}
                 dangerouslySetInnerHTML={{ __html: formatInlineRichText(block.body) }}
               />
             )}
@@ -1228,6 +1313,7 @@ const SingleBlock: React.FC<SingleBlockProps> = ({
               {block.heading && (
                 <h2
                   className={`text-2xl sm:text-3xl font-bold [text-wrap:balance] ${theme.headingClass}`}
+                  style={theme.headingStyle}
                 >
                   {block.heading}
                 </h2>
@@ -1271,12 +1357,14 @@ const SingleBlock: React.FC<SingleBlockProps> = ({
             )}
             <h2
               className={`text-2xl sm:text-3xl font-bold leading-tight [text-wrap:balance] ${theme.headingClass}`}
+              style={theme.headingStyle}
             >
               {block.heading}
             </h2>
             {block.body && (
               <p
                 className={`leading-relaxed [&_a]:underline [&_a]:font-medium [&_a]:underline-offset-2 ${theme.bodyClass} ${bodyAlignClass}`}
+                style={theme.bodyStyle}
                 dangerouslySetInnerHTML={{ __html: formatInlineRichText(block.body) }}
               />
             )}
@@ -1309,7 +1397,23 @@ const SingleBlock: React.FC<SingleBlockProps> = ({
   return null;
 };
 
-const HeroImageDisplay: React.FC<{ src: string; alt: string }> = ({ src, alt }) => {
+const HeroImageDisplay: React.FC<{
+  src: string;
+  alt: string;
+  caption?: string;
+  variant?: 'side' | 'wide';
+  orderClass?: string;
+  mutedClass?: string;
+  mutedStyle?: React.CSSProperties;
+}> = ({
+  src,
+  alt,
+  caption,
+  variant = 'side',
+  orderClass = '',
+  mutedClass = 'text-stone-500',
+  mutedStyle,
+}) => {
   const [failed, setFailed] = useState(false);
 
   React.useEffect(() => {
@@ -1318,8 +1422,32 @@ const HeroImageDisplay: React.FC<{ src: string; alt: string }> = ({ src, alt }) 
 
   if (failed) return null;
 
+  const cleanCaption = (caption || '').trim();
+
+  if (variant === 'wide') {
+    return (
+      <figure className="w-full space-y-2">
+        <img
+          src={src}
+          alt={alt}
+          referrerPolicy="no-referrer"
+          onError={() => setFailed(true)}
+          className="w-auto max-w-full max-h-[520px] object-contain mx-auto rounded-2xl"
+        />
+        {cleanCaption && (
+          <figcaption
+            className={`text-xs text-center leading-relaxed ${mutedClass}`}
+            style={mutedStyle}
+          >
+            {cleanCaption}
+          </figcaption>
+        )}
+      </figure>
+    );
+  }
+
   return (
-    <div className="lg:col-span-5 flex items-center justify-center">
+    <figure className={`lg:col-span-5 flex flex-col items-center justify-center space-y-2 ${orderClass}`}>
       <img
         src={src}
         alt={alt}
@@ -1327,7 +1455,15 @@ const HeroImageDisplay: React.FC<{ src: string; alt: string }> = ({ src, alt }) 
         onError={() => setFailed(true)}
         className="w-full h-auto max-h-[440px] object-contain mx-auto rounded-2xl"
       />
-    </div>
+      {cleanCaption && (
+        <figcaption
+          className={`text-xs text-center leading-relaxed ${mutedClass}`}
+          style={mutedStyle}
+        >
+          {cleanCaption}
+        </figcaption>
+      )}
+    </figure>
   );
 };
 
@@ -1403,18 +1539,23 @@ const ContactBlock: React.FC<{
               {block.subheading}
             </p>
           )}
-          <h2 className={`text-3xl font-bold [text-wrap:balance] ${theme.headingClass}`}>
+          <h2
+            className={`text-3xl font-bold [text-wrap:balance] ${theme.headingClass}`}
+            style={theme.headingStyle}
+          >
             {block.heading}
           </h2>
           {block.body && (
             <p
               className={`leading-relaxed [&_a]:underline [&_a]:font-medium [&_a]:underline-offset-2 ${theme.bodyClass} ${bodyAlignClass}`}
+              style={theme.bodyStyle}
               dangerouslySetInnerHTML={{ __html: formatInlineRichText(block.body) }}
             />
           )}
 
           <div
             className={`border-t ${theme.borderClass} pt-6 space-y-4 text-sm ${theme.proseClass}`}
+            style={theme.proseStyle}
           >
             {settings.contactEmail && (
               <div className="flex items-center gap-3">

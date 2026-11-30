@@ -73,6 +73,8 @@ export type BlockType =
 
 export type TextAlignKey = 'left' | 'center' | 'right' | 'justify';
 
+export type RichTextImagePosition = 'right' | 'left' | 'above' | 'middle' | 'below';
+
 export type ColorOverrideKey =
   | 'auto'
   | 'purple'
@@ -107,12 +109,15 @@ export interface PageBlock {
   cardBackground?: CardBackgroundKey;
   cardTransparency?: number;
   accent: BrandAccentKey;
+  textColorKey?: ColorOverrideKey;
   kickerColorKey?: ColorOverrideKey;
   barColorKey?: ColorOverrideKey;
   buttonColorKey?: ColorOverrideKey;
   ctaLabel: string;
   ctaUrl: string;
   imageUrl?: string;
+  imagePosition?: RichTextImagePosition;
+  imageCaption?: string;
   videoUrl?: string;
   columns?: 2 | 3 | 4 | 5 | 6;
   imageFit?: 'cover' | 'contain';
@@ -160,7 +165,7 @@ export const BLOCK_TYPE_LABELS: Record<BlockType, string> = {
   hero: 'Capa / Hero',
   pillars: 'Cartões Compactos (Sem Foto)',
   cards_grid: 'Cartões com Foto & Leitura',
-  rich_text: 'Texto Editorial',
+  rich_text: 'Texto / Notícia / Ficha Técnica',
   gallery: 'Galeria de Fotos',
   logo_strip: 'Faixa de Logos / Parceiros',
   video_embed: 'Vídeo (YouTube / Vimeo)',

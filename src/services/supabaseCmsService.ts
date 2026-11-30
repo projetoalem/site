@@ -15,6 +15,7 @@ import {
   ContactMessageStatus,
   MenuItem,
   PageBlock,
+  RichTextImagePosition,
   sanitizeId,
   sanitizeSlug,
   SiteSettings,
@@ -49,6 +50,14 @@ const VALID_TEXT_ALIGNS: ReadonlySet<TextAlignKey> = new Set([
   'center',
   'right',
   'justify',
+]);
+
+const VALID_IMAGE_POSITIONS: ReadonlySet<RichTextImagePosition> = new Set([
+  'right',
+  'left',
+  'above',
+  'middle',
+  'below',
 ]);
 
 const VALID_COLOR_OVERRIDES: ReadonlySet<ColorOverrideKey> = new Set([
@@ -95,6 +104,11 @@ function sanitizeBlocks(blocks: PageBlock[]): PageBlock[] {
         }
       : {}),
     accent: block.accent || 'purple',
+    ...(block.textColorKey &&
+    block.textColorKey !== 'auto' &&
+    VALID_COLOR_OVERRIDES.has(block.textColorKey)
+      ? { textColorKey: block.textColorKey }
+      : {}),
     ...(block.kickerColorKey &&
     block.kickerColorKey !== 'auto' &&
     VALID_COLOR_OVERRIDES.has(block.kickerColorKey)
@@ -113,6 +127,10 @@ function sanitizeBlocks(blocks: PageBlock[]): PageBlock[] {
     ctaLabel: clampString(block.ctaLabel, 60),
     ctaUrl: clampString(block.ctaUrl, 200),
     imageUrl: clampString(block.imageUrl, BLUEPRINT_LIMITS.urlMax),
+    ...(block.imagePosition && VALID_IMAGE_POSITIONS.has(block.imagePosition)
+      ? { imagePosition: block.imagePosition }
+      : {}),
+    ...(block.imageCaption ? { imageCaption: clampString(block.imageCaption, 240) } : {}),
     videoUrl: clampString(block.videoUrl, 300),
     columns:
       block.columns === 2 ||

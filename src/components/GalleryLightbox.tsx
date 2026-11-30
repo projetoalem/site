@@ -1,4 +1,4 @@
-import React, { useEffect } from 'react';
+import React, { useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { ChevronLeft, ChevronRight, X } from 'lucide-react';
 import { PageBlockSubItem, SiteSettings } from '../types/cms';
@@ -21,6 +21,8 @@ export const GalleryLightbox: React.FC<GalleryLightboxProps> = ({
   onClose,
 }) => {
   const isOpen = activeIndex !== null && activeIndex >= 0 && activeIndex < items.length;
+  const touchStartX = useRef<number | null>(null);
+  const touchStartY = useRef<number | null>(null);
 
   useEffect(() => {
     if (!isOpen || activeIndex === null) return;
@@ -39,9 +41,30 @@ export const GalleryLightbox: React.FC<GalleryLightboxProps> = ({
   const caption = (current.description || current.title || '').trim();
   const hasSeparateTitle = Boolean(current.title?.trim() && current.description?.trim());
 
+  const goPrev = () => onChangeIndex((activeIndex - 1 + items.length) % items.length);
+  const goNext = () => onChangeIndex((activeIndex + 1) % items.length);
+
+  const handleTouchStart = (e: React.TouchEvent) => {
+    if (items.length <= 1 || e.touches.length !== 1) return;
+    touchStartX.current = e.touches[0].clientX;
+    touchStartY.current = e.touches[0].clientY;
+  };
+
+  const handleTouchEnd = (e: React.TouchEvent) => {
+    if (items.length <= 1 || touchStartX.current === null || touchStartY.current === null) return;
+    const dx = e.changedTouches[0].clientX - touchStartX.current;
+    const dy = e.changedTouches[0].clientY - touchStartY.current;
+    touchStartX.current = null;
+    touchStartY.current = null;
+    if (Math.abs(dx) > 45 && Math.abs(dx) > Math.abs(dy)) {
+      if (dx < 0) goNext();
+      else goPrev();
+    }
+  };
+
   const lightboxNode = (
     <div
-      className="fixed inset-0 z-[100] bg-white/30 backdrop-blur-[3px] flex flex-col justify-between p-4 sm:p-8 overflow-hidden"
+      className="fixed inset-0 z-[100] bg-white/30 backdrop-blur-[3px] flex flex-col justify-between p-4 pb-12 sm:p-8 overflow-hidden"
       onClick={onClose}
       role="dialog"
       aria-modal="true"
@@ -67,17 +90,19 @@ export const GalleryLightbox: React.FC<GalleryLightboxProps> = ({
       </div>
 
       <div
-        className="flex-1 flex items-center justify-center gap-3 sm:gap-6 max-w-6xl w-full mx-auto my-4 min-h-0 overflow-hidden"
+        className="relative flex-1 flex items-center justify-center gap-3 sm:gap-6 max-w-6xl w-full mx-auto my-3 sm:my-4 min-h-0 overflow-hidden"
         onClick={(e) => {
           if (e.target === e.currentTarget) onClose();
         }}
+        onTouchStart={handleTouchStart}
+        onTouchEnd={handleTouchEnd}
       >
         {items.length > 1 && (
           <button
             type="button"
             onClick={(e) => {
               e.stopPropagation();
-              onChangeIndex((activeIndex - 1 + items.length) % items.length);
+              goPrev();
             }}
             className="hidden sm:inline-flex p-3 rounded-full bg-white/90 hover:bg-white text-stone-700 border border-stone-900/15 shadow-sm transition-colors shrink-0"
             aria-label="Foto anterior"
@@ -87,18 +112,46 @@ export const GalleryLightbox: React.FC<GalleryLightboxProps> = ({
         )}
 
         <div
-          className="flex-1 h-full flex items-center justify-center min-w-0 min-h-0"
+          className="relative flex-1 h-full flex items-center justify-center min-w-0 min-h-0"
           onClick={(e) => {
             if (e.target === e.currentTarget) onClose();
           }}
         >
-          <BrandImage
-            src={current.imageUrl}
-            alt={caption || `Foto ${activeIndex + 1}`}
-            settings={settings}
-            titleFallback={caption || `Foto ${activeIndex + 1}`}
-            className="max-h-[72vh] max-w-full w-auto h-auto object-contain rounded-xl shadow-2xl border border-stone-900/15 bg-stone-950/5"
-          />
+          <div className="relative inline-flex items-center justify-center max-w-full max-h-full">
+            <BrandImage
+              src={current.imageUrl}
+              alt={caption || `Foto ${activeIndex + 1}`}
+              settings={settings}
+              titleFallback={caption || `Foto ${activeIndex + 1}`}
+              className="max-h-[70vh] sm:max-h-[72vh] max-w-full w-auto h-auto object-contain rounded-xl shadow-2xl border border-stone-900/15 bg-stone-950/5"
+            />
+            {items.length > 1 && (
+              <>
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    goPrev();
+                  }}
+                  className="sm:hidden absolute left-2 top-1/2 -translate-y-1/2 p-2.5 rounded-full bg-white/90 active:bg-white text-stone-800 border border-stone-900/15 shadow-md transition-colors"
+                  aria-label="Foto anterior"
+                >
+                  <ChevronLeft className="w-5 h-5" />
+                </button>
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    goNext();
+                  }}
+                  className="sm:hidden absolute right-2 top-1/2 -translate-y-1/2 p-2.5 rounded-full bg-white/90 active:bg-white text-stone-800 border border-stone-900/15 shadow-md transition-colors"
+                  aria-label="Próxima foto"
+                >
+                  <ChevronRight className="w-5 h-5" />
+                </button>
+              </>
+            )}
+          </div>
         </div>
 
         {items.length > 1 && (
@@ -106,7 +159,7 @@ export const GalleryLightbox: React.FC<GalleryLightboxProps> = ({
             type="button"
             onClick={(e) => {
               e.stopPropagation();
-              onChangeIndex((activeIndex + 1) % items.length);
+              goNext();
             }}
             className="hidden sm:inline-flex p-3 rounded-full bg-white/90 hover:bg-white text-stone-700 border border-stone-900/15 shadow-sm transition-colors shrink-0"
             aria-label="Próxima foto"
@@ -140,24 +193,6 @@ export const GalleryLightbox: React.FC<GalleryLightboxProps> = ({
                 />
               )
             )}
-          </div>
-        )}
-        {items.length > 1 && (
-          <div className="flex sm:hidden items-center justify-center gap-3 pt-1">
-            <button
-              type="button"
-              onClick={() => onChangeIndex((activeIndex - 1 + items.length) % items.length)}
-              className="px-4 py-2 rounded-lg bg-white/90 border border-stone-900/15 text-stone-700 text-xs font-medium shadow-xs"
-            >
-              Anterior
-            </button>
-            <button
-              type="button"
-              onClick={() => onChangeIndex((activeIndex + 1) % items.length)}
-              className="px-4 py-2 rounded-lg bg-white/90 border border-stone-900/15 text-stone-700 text-xs font-medium shadow-xs"
-            >
-              Próxima
-            </button>
           </div>
         )}
       </div>

@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
-import { Mail, MapPin, Phone } from 'lucide-react';
+import { createPortal } from 'react-dom';
+import { Check, Copy, Mail, MapPin, Phone, X } from 'lucide-react';
 import { MenuItem, SiteSettings } from '../types/cms';
 
 interface PublicFooterProps {
@@ -24,6 +25,8 @@ function isLightHex(hex: string): boolean {
   return lum > 0.36;
 }
 
+const DEVELOPER_EMAIL = 'hugo.cmoreira@hotmail.com';
+
 export const PublicFooter: React.FC<PublicFooterProps> = ({
   settings,
   menus,
@@ -31,10 +34,22 @@ export const PublicFooter: React.FC<PublicFooterProps> = ({
   onOpenAdmin,
 }) => {
   const [logoError, setLogoError] = useState(false);
+  const [devModalOpen, setDevModalOpen] = useState(false);
+  const [copiedEmail, setCopiedEmail] = useState(false);
 
   useEffect(() => {
     setLogoError(false);
   }, [settings.logoVerticalUrl]);
+
+  useEffect(() => {
+    if (!devModalOpen) return;
+    const handleKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setDevModalOpen(false);
+    };
+    window.addEventListener('keydown', handleKey);
+    return () => window.removeEventListener('keydown', handleKey);
+  }, [devModalOpen]);
+
   const footerItems = menus
     .filter((m) => m.location === 'footer' && m.visible)
     .sort((a, b) => a.order - b.order);
@@ -50,8 +65,110 @@ export const PublicFooter: React.FC<PublicFooterProps> = ({
     }
   };
 
+  const handleCopyEmail = async () => {
+    try {
+      await navigator.clipboard.writeText(DEVELOPER_EMAIL);
+      setCopiedEmail(true);
+      window.setTimeout(() => setCopiedEmail(false), 2200);
+    } catch {
+      // Clipboard API may be unavailable in restricted contexts; mailto link remains available.
+    }
+  };
+
   const footerBg = settings.footerColor || '#FFFFFF';
   const footerIsLight = isLightHex(footerBg);
+  const surfaceBg = settings.creamColor || '#F5E7D9';
+  const surfaceIsLight = isLightHex(surfaceBg);
+
+  const devModal = devModalOpen ? (
+    <div
+      className="fixed inset-0 z-[100] bg-stone-950/55 backdrop-blur-[2px] flex items-center justify-center p-4"
+      onClick={() => setDevModalOpen(false)}
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="dev-credit-title"
+    >
+      <div
+        className={`relative max-w-sm w-full rounded-2xl shadow-2xl p-6 space-y-4 border ${
+          surfaceIsLight ? 'border-stone-900/15 text-stone-900' : 'border-white/20 text-white'
+        }`}
+        style={{ backgroundColor: surfaceBg }}
+        onClick={(e) => e.stopPropagation()}
+      >
+        <div className="flex items-start justify-between gap-3">
+          <div
+            className="h-1 w-10 rounded-full mt-2"
+            style={{ backgroundColor: surfaceIsLight ? settings.primaryColor : '#FFFFFF' }}
+            aria-hidden="true"
+          />
+          <button
+            type="button"
+            onClick={() => setDevModalOpen(false)}
+            className={`p-1.5 rounded-lg border transition-colors ${
+              surfaceIsLight
+                ? 'border-stone-900/15 text-stone-700 hover:bg-black/5'
+                : 'border-white/20 text-white/90 hover:bg-white/10'
+            }`}
+            aria-label="Fechar caixa de contato"
+          >
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+
+        <div className="space-y-2.5">
+          <h3 id="dev-credit-title" className="text-base font-bold leading-snug">
+            Precisa de um site para apresentar seu projeto, iniciativa ou empresa?
+          </h3>
+          <p
+            className={`text-sm leading-relaxed ${
+              surfaceIsLight ? 'text-stone-700' : 'text-white/90'
+            }`}
+          >
+            Entre em contato comigo e faremos acontecer!
+          </p>
+        </div>
+
+        <div
+          className={`pt-3 border-t space-y-2 ${
+            surfaceIsLight ? 'border-stone-900/12' : 'border-white/15'
+          }`}
+        >
+          <p className="text-sm font-semibold">Hugo Moreira</p>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <a
+              href={`mailto:${DEVELOPER_EMAIL}`}
+              className="inline-flex items-center gap-1.5 text-xs font-medium underline underline-offset-2 hover:opacity-80 transition-opacity"
+              style={{ color: surfaceIsLight ? settings.primaryColor : '#FFFFFF' }}
+            >
+              <Mail className="w-3.5 h-3.5 shrink-0" />
+              <span>{DEVELOPER_EMAIL}</span>
+            </a>
+            <button
+              type="button"
+              onClick={handleCopyEmail}
+              className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-md border text-[11px] font-medium transition-colors ${
+                surfaceIsLight
+                  ? 'border-stone-900/15 text-stone-700 hover:bg-black/5'
+                  : 'border-white/20 text-white/90 hover:bg-white/10'
+              }`}
+            >
+              {copiedEmail ? (
+                <>
+                  <Check className="w-3 h-3" />
+                  <span>Copiado</span>
+                </>
+              ) : (
+                <>
+                  <Copy className="w-3 h-3" />
+                  <span>Copiar</span>
+                </>
+              )}
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  ) : null;
 
   return (
     <footer
@@ -189,7 +306,34 @@ export const PublicFooter: React.FC<PublicFooterProps> = ({
             Área Administrativa
           </button>
         </div>
+
+        <div
+          className={`border-t ${
+            footerIsLight ? 'border-stone-900/10' : 'border-white/10'
+          }`}
+        >
+          <div
+            className={`max-w-5xl mx-auto px-6 py-2 text-center text-[11px] ${
+              footerIsLight ? 'text-stone-500' : 'text-white/70'
+            }`}
+          >
+            <span>Desenvolvido por </span>
+            <button
+              type="button"
+              onClick={() => setDevModalOpen(true)}
+              className={`underline underline-offset-2 font-medium transition-colors ${
+                footerIsLight
+                  ? 'text-stone-600 hover:text-stone-900'
+                  : 'text-white/85 hover:text-white'
+              }`}
+            >
+              Hugo Moreira
+            </button>
+          </div>
+        </div>
       </div>
+
+      {typeof document !== 'undefined' && devModal ? createPortal(devModal, document.body) : devModal}
     </footer>
   );
 };

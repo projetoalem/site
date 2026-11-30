@@ -217,12 +217,12 @@ export const PageEditorPanel: React.FC<PageEditorPanelProps> = ({
   ];
 
   const colorOverrideOptions: Array<{ key: ColorOverrideKey; label: string }> = [
-    { key: 'auto', label: 'Automático (seguir Destaque)' },
-    { key: 'purple', label: 'Roxo' },
-    { key: 'magenta', label: 'Magenta' },
-    { key: 'orange', label: 'Laranja' },
-    { key: 'teal', label: 'Teal' },
-    { key: 'cream', label: 'Creme' },
+    { key: 'auto', label: 'Automático (contraste)' },
+    { key: 'purple', label: 'Roxo (paleta)' },
+    { key: 'magenta', label: 'Magenta (paleta)' },
+    { key: 'orange', label: 'Laranja (paleta)' },
+    { key: 'teal', label: 'Teal (paleta)' },
+    { key: 'cream', label: 'Creme (paleta)' },
     { key: 'white', label: 'Branco' },
     { key: 'dark', label: 'Escuro' },
   ];
@@ -858,6 +858,7 @@ export const PageEditorPanel: React.FC<PageEditorPanelProps> = ({
                 ? currentAccentHex
                 : settings.creamColor
               : currentAccentHex;
+            const previewTextHex = resolveColorOverrideHex(block.textColorKey, settings);
             const previewBarHex =
               resolveColorOverrideHex(block.barColorKey, settings) || autoPreviewBarHex;
             const previewKickerHex =
@@ -866,7 +867,8 @@ export const PageEditorPanel: React.FC<PageEditorPanelProps> = ({
               resolveColorOverrideHex(block.buttonColorKey, settings) || currentAccentHex;
             const previewBtnIsDark = isDarkHexSimple(previewBtnHex);
             const hasCustomFineColors = Boolean(
-              (block.barColorKey && block.barColorKey !== 'auto') ||
+              (block.textColorKey && block.textColorKey !== 'auto') ||
+                (block.barColorKey && block.barColorKey !== 'auto') ||
                 (block.kickerColorKey && block.kickerColorKey !== 'auto') ||
                 (block.buttonColorKey && block.buttonColorKey !== 'auto')
             );
@@ -1017,7 +1019,7 @@ export const PageEditorPanel: React.FC<PageEditorPanelProps> = ({
                 )}
 
                 {(block.type === 'hero' || block.type === 'rich_text') && (
-                  <div className="p-4 bg-stone-50 border border-stone-200 rounded-xl space-y-2">
+                  <div className="p-4 bg-stone-50 border border-stone-200 rounded-xl space-y-3">
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <span className="text-xs font-semibold text-stone-700">
                         Imagem da Seção (Opcional — respeita transparência PNG)
@@ -1025,7 +1027,13 @@ export const PageEditorPanel: React.FC<PageEditorPanelProps> = ({
                       {block.imageUrl && (
                         <button
                           type="button"
-                          onClick={() => updateBlock(idx, { imageUrl: '' })}
+                          onClick={() =>
+                            updateBlock(idx, {
+                              imageUrl: '',
+                              imageCaption: '',
+                              imagePosition: undefined,
+                            })
+                          }
                           className="inline-flex items-center gap-1 px-2 py-1 text-[11px] font-medium text-rose-700 bg-white border border-rose-200 rounded-md hover:bg-rose-50"
                         >
                           <X className="w-3 h-3" />
@@ -1039,6 +1047,50 @@ export const PageEditorPanel: React.FC<PageEditorPanelProps> = ({
                       onChange={(url) => updateBlock(idx, { imageUrl: url })}
                       placeholder="https://... ou envie um PNG transparente / foto para a seção"
                     />
+                    {block.type === 'rich_text' && Boolean(block.imageUrl?.trim()) && (
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
+                        <div>
+                          <label className="block text-[11px] font-semibold text-stone-600 mb-1">
+                            Posição da Imagem
+                          </label>
+                          <select
+                            value={block.imagePosition || 'right'}
+                            onChange={(e) =>
+                              updateBlock(idx, {
+                                imagePosition: e.target.value as
+                                  | 'right'
+                                  | 'left'
+                                  | 'above'
+                                  | 'middle'
+                                  | 'below',
+                              })
+                            }
+                            className="w-full px-2.5 py-1.5 text-xs border border-stone-300 rounded-md bg-white"
+                          >
+                            <option value="right">Lateral à direita (padrão)</option>
+                            <option value="left">Lateral à esquerda</option>
+                            <option value="above">Acima do texto (estilo notícia)</option>
+                            <option value="middle">No meio do texto (após 1º parágrafo)</option>
+                            <option value="below">Abaixo do texto</option>
+                          </select>
+                        </div>
+                        <div>
+                          <label className="block text-[11px] font-semibold text-stone-600 mb-1">
+                            Legenda / Crédito da foto (opcional)
+                          </label>
+                          <input
+                            type="text"
+                            maxLength={240}
+                            value={block.imageCaption || ''}
+                            onChange={(e) =>
+                              updateBlock(idx, { imageCaption: e.target.value })
+                            }
+                            placeholder="Ex.: Registro da oficina na E.E. ..."
+                            className="w-full px-2.5 py-1.5 text-xs border border-stone-300 rounded-md bg-white"
+                          />
+                        </div>
+                      </div>
+                    )}
                     <p className="text-[11px] text-stone-500">
                       Se deixar vazio, a seção exibe apenas o texto e botões (sem nenhuma imagem automática). Imagens PNG transparentes aparecem diretamente sobre o fundo da seção.
                     </p>
@@ -1165,7 +1217,7 @@ export const PageEditorPanel: React.FC<PageEditorPanelProps> = ({
                     >
                       <SlidersHorizontal className="w-3.5 h-3.5 text-stone-500" />
                       <span>
-                        Ajuste fino de cores (Subtítulo, Barra e Botão)
+                        Ajuste fino de cores (Texto, Subtítulo, Barra e Botão)
                       </span>
                       <span className="text-[11px] text-stone-500">
                         · {hasCustomFineColors ? 'Personalizado' : 'Automático'}
@@ -1178,7 +1230,28 @@ export const PageEditorPanel: React.FC<PageEditorPanelProps> = ({
                     </button>
 
                     {isFineColorsOpen && (
-                      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 bg-white border border-stone-200 rounded-lg p-3">
+                      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 bg-white border border-stone-200 rounded-lg p-3">
+                        <div>
+                          <label className="block text-[11px] font-semibold text-stone-600 mb-1">
+                            Cor do Título e Texto
+                          </label>
+                          <select
+                            value={block.textColorKey || 'auto'}
+                            onChange={(e) =>
+                              updateBlock(idx, {
+                                textColorKey: e.target.value as ColorOverrideKey,
+                              })
+                            }
+                            className="w-full px-2.5 py-1.5 text-xs border border-stone-300 rounded-md bg-white"
+                          >
+                            {colorOverrideOptions.map((opt) => (
+                              <option key={opt.key} value={opt.key}>
+                                {opt.label}
+                              </option>
+                            ))}
+                          </select>
+                        </div>
+
                         <div>
                           <label className="block text-[11px] font-semibold text-stone-600 mb-1">
                             Cor da Barrinha
@@ -1272,6 +1345,7 @@ export const PageEditorPanel: React.FC<PageEditorPanelProps> = ({
                           className={`text-xs font-semibold truncate ${
                             previewBgIsDark ? 'text-white' : 'text-stone-900'
                           }`}
+                          style={previewTextHex ? { color: previewTextHex } : undefined}
                         >
                           {block.heading || 'Título da seção'}
                         </p>

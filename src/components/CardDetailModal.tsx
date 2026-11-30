@@ -40,7 +40,6 @@ export const CardDetailModal: React.FC<CardDetailModalProps> = ({
   const fullAlign = item.fullText ? item.fullTextAlign : item.descriptionAlign;
   const fullAlignClass = getModalTextAlignClass(fullAlign);
   const descAlignClass = getModalTextAlignClass(item.descriptionAlign);
-  const useDropCapFirst = !fullAlign || fullAlign === 'left' || fullAlign === 'justify';
   const rawLink = (item.linkUrl || '').trim();
   const isExternal = /^https?:\/\//i.test(rawLink);
   const actionLabel = (item.linkLabel || '').trim() || 'Acessar';
@@ -108,11 +107,6 @@ export const CardDetailModal: React.FC<CardDetailModalProps> = ({
             {paragraphs.map((p, idx) => (
               <p
                 key={idx}
-                className={
-                  idx === 0 && useDropCapFirst
-                    ? 'first-letter:text-4xl first-letter:font-bold first-letter:float-left first-letter:mr-2.5 first-letter:leading-none'
-                    : ''
-                }
                 dangerouslySetInnerHTML={{ __html: formatInlineRichText(p, false) }}
               />
             ))}
