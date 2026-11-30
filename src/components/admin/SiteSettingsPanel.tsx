@@ -1,8 +1,10 @@
 import React, { useEffect, useState } from 'react';
-import { AlertCircle, CheckCircle2, RotateCcw, Save } from 'lucide-react';
+import { createPortal } from 'react-dom';
+import { AlertCircle, CheckCircle2, Eye, RotateCcw, Save, X } from 'lucide-react';
 import { DEFAULT_SITE_SETTINGS } from '../../data/defaultAlemDoRecreio';
 import { saveSiteSettings } from '../../services/cmsService';
 import { SiteSettings } from '../../types/cms';
+import { SiteLoadingScreen } from '../SiteLoadingScreen';
 import { ImageUploadField } from './ImageUploadField';
 
 interface SiteSettingsPanelProps {
@@ -18,11 +20,21 @@ export const SiteSettingsPanel: React.FC<SiteSettingsPanelProps> = ({ settings, 
   const [saving, setSaving] = useState(false);
   const [savedNotice, setSavedNotice] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
+  const [loaderPreviewMode, setLoaderPreviewMode] = useState<'palette' | 'neutral' | null>(null);
 
   useEffect(() => {
     setForm(settings);
     setTransparencyInput(String(settings.siteBackgroundTransparency ?? 16));
   }, [settings]);
+
+  useEffect(() => {
+    if (!loaderPreviewMode) return;
+    const handleKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setLoaderPreviewMode(null);
+    };
+    window.addEventListener('keydown', handleKey);
+    return () => window.removeEventListener('keydown', handleKey);
+  }, [loaderPreviewMode]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -157,25 +169,35 @@ export const SiteSettingsPanel: React.FC<SiteSettingsPanelProps> = ({ settings, 
       </div>
 
       <div className="bg-white border border-stone-200 rounded-xl p-6 space-y-4">
-        <div className="flex items-center justify-between border-b border-stone-100 pb-2">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-stone-100 pb-2">
           <h3 className="text-sm font-semibold text-stone-900">2. Paleta de Cores Dinâmica</h3>
-          <button
-            type="button"
-            onClick={resetBrandColors}
-            className="inline-flex items-center gap-1 text-xs font-medium text-stone-600 hover:text-stone-900"
-          >
-            <RotateCcw className="w-3.5 h-3.5" />
-            Restaurar Paleta Além do Recreio
-          </button>
+          <div className="flex flex-wrap items-center gap-3">
+            <button
+              type="button"
+              onClick={() => setLoaderPreviewMode('palette')}
+              className="inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-medium text-stone-700 bg-stone-50 hover:bg-stone-100 border border-stone-200 rounded-lg transition-colors"
+            >
+              <Eye className="w-3.5 h-3.5" />
+              Pré-visualizar carregamento
+            </button>
+            <button
+              type="button"
+              onClick={resetBrandColors}
+              className="inline-flex items-center gap-1 text-xs font-medium text-stone-600 hover:text-stone-900"
+            >
+              <RotateCcw className="w-3.5 h-3.5" />
+              Restaurar Paleta Padrão
+            </button>
+          </div>
         </div>
 
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
           {[
-            { key: 'primaryColor' as const, label: 'Primária (Roxo)' },
-            { key: 'secondaryColor' as const, label: 'Secundária (Magenta)' },
-            { key: 'accentColor' as const, label: 'Acento (Laranja)' },
-            { key: 'tealColor' as const, label: 'Apoio (Teal)' },
-            { key: 'creamColor' as const, label: 'Superfície (Creme)' },
+            { key: 'primaryColor' as const, label: 'Primária' },
+            { key: 'secondaryColor' as const, label: 'Secundária' },
+            { key: 'accentColor' as const, label: 'Acento' },
+            { key: 'tealColor' as const, label: 'Apoio' },
+            { key: 'creamColor' as const, label: 'Superfície' },
             { key: 'headerColor' as const, label: 'Cor do Cabeçalho' },
             { key: 'footerColor' as const, label: 'Cor do Rodapé' },
           ].map(({ key, label }) => (
@@ -344,6 +366,68 @@ export const SiteSettingsPanel: React.FC<SiteSettingsPanelProps> = ({ settings, 
           </div>
         </div>
       </div>
+
+      {loaderPreviewMode &&
+        typeof document !== 'undefined' &&
+        createPortal(
+          <div
+            className="fixed inset-0 z-[100]"
+            onClick={() => setLoaderPreviewMode(null)}
+          >
+            <div
+              className="fixed top-4 left-1/2 -translate-x-1/2 z-[101] flex flex-wrap items-center gap-2 px-3 py-2 rounded-xl bg-white/95 backdrop-blur-xs border border-stone-900/15 shadow-lg text-xs"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <span className="font-semibold text-stone-800 px-1">
+                Prévia do Carregamento:
+              </span>
+              <button
+                type="button"
+                onClick={() => setLoaderPreviewMode('palette')}
+                className={`px-2.5 py-1 rounded-md font-medium transition-colors ${
+                  loaderPreviewMode === 'palette'
+                    ? 'bg-stone-900 text-white'
+                    : 'bg-stone-100 text-stone-700 hover:bg-stone-200'
+                }`}
+              >
+                Paleta Atual
+              </button>
+              <button
+                type="button"
+                onClick={() => setLoaderPreviewMode('neutral')}
+                className={`px-2.5 py-1 rounded-md font-medium transition-colors ${
+                  loaderPreviewMode === 'neutral'
+                    ? 'bg-stone-900 text-white'
+                    : 'bg-stone-100 text-stone-700 hover:bg-stone-200'
+                }`}
+              >
+                1º Acesso (Neutro)
+              </button>
+              <button
+                type="button"
+                onClick={() => setLoaderPreviewMode(null)}
+                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md border border-stone-200 text-stone-700 hover:bg-stone-100 font-medium"
+              >
+                <X className="w-3.5 h-3.5" />
+                Fechar
+              </button>
+            </div>
+            <SiteLoadingScreen
+              palette={
+                loaderPreviewMode === 'palette'
+                  ? {
+                      primaryColor: form.primaryColor,
+                      secondaryColor: form.secondaryColor,
+                      accentColor: form.accentColor,
+                      tealColor: form.tealColor,
+                      creamColor: form.creamColor,
+                    }
+                  : null
+              }
+            />
+          </div>,
+          document.body
+        )}
     </form>
   );
 };

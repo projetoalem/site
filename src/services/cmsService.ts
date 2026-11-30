@@ -84,7 +84,8 @@ function notifyDev(topic: keyof typeof devListeners) {
 // --- Public Listeners ---
 
 export function subscribePublicSettings(
-  onData: (settings: SiteSettings, existsInDb: boolean) => void
+  onData: (settings: SiteSettings, existsInDb: boolean) => void,
+  onError?: (message: string) => void
 ): () => void {
   if (import.meta.env.DEV && !isSupabaseConfigured) {
     const emit = () => onData({ ...devSandboxState.settings }, true);
@@ -98,11 +99,12 @@ export function subscribePublicSettings(
     onData(DEFAULT_SITE_SETTINGS, false);
     return () => {};
   }
-  return subscribePublicSettingsSupabase(onData);
+  return subscribePublicSettingsSupabase(onData, onError);
 }
 
 export function subscribePublicMenus(
-  onData: (menus: MenuItem[], hasDbRecords: boolean) => void
+  onData: (menus: MenuItem[], hasDbRecords: boolean) => void,
+  onError?: (message: string) => void
 ): () => void {
   if (import.meta.env.DEV && !isSupabaseConfigured) {
     const emit = () =>
@@ -122,11 +124,12 @@ export function subscribePublicMenus(
     onData([], false);
     return () => {};
   }
-  return subscribePublicMenusSupabase(onData);
+  return subscribePublicMenusSupabase(onData, onError);
 }
 
 export function subscribePublicPages(
-  onData: (pages: CmsPage[], hasDbRecords: boolean) => void
+  onData: (pages: CmsPage[], hasDbRecords: boolean) => void,
+  onError?: (message: string) => void
 ): () => void {
   if (import.meta.env.DEV && !isSupabaseConfigured) {
     const emit = () =>
@@ -144,7 +147,7 @@ export function subscribePublicPages(
     onData([], false);
     return () => {};
   }
-  return subscribePublicPagesSupabase(onData);
+  return subscribePublicPagesSupabase(onData, onError);
 }
 
 // --- Admin Listeners ---

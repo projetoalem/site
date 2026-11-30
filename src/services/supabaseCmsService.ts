@@ -388,64 +388,79 @@ function mapAdminRow(row: AdminRow): AdminUser {
 // --- Public Listeners ---
 
 export function subscribePublicSettingsSupabase(
-  onData: (settings: SiteSettings, existsInDb: boolean) => void
+  onData: (settings: SiteSettings, existsInDb: boolean) => void,
+  onError?: (message: string) => void
 ): () => void {
   const client = getClient();
-  return subscribeTable('site_settings', async () => {
-    const { data, error } = await client
-      .from('site_settings')
-      .select('*')
-      .eq('id', 'global')
-      .maybeSingle();
+  return subscribeTable(
+    'site_settings',
+    async () => {
+      const { data, error } = await client
+        .from('site_settings')
+        .select('*')
+        .eq('id', 'global')
+        .maybeSingle();
 
-    if (error) throw error;
-    if (data) {
-      onData(mapSettingsRow(data as SiteSettingsRow), true);
-    } else {
-      onData(DEFAULT_SITE_SETTINGS, false);
-    }
-  });
+      if (error) throw error;
+      if (data) {
+        onData(mapSettingsRow(data as SiteSettingsRow), true);
+      } else {
+        onData(DEFAULT_SITE_SETTINGS, false);
+      }
+    },
+    onError
+  );
 }
 
 export function subscribePublicMenusSupabase(
-  onData: (menus: MenuItem[], hasDbRecords: boolean) => void
+  onData: (menus: MenuItem[], hasDbRecords: boolean) => void,
+  onError?: (message: string) => void
 ): () => void {
   const client = getClient();
-  return subscribeTable('menus', async () => {
-    const { data, error } = await client
-      .from('menus')
-      .select('*')
-      .eq('visible', true)
-      .order('sort_order', { ascending: true });
+  return subscribeTable(
+    'menus',
+    async () => {
+      const { data, error } = await client
+        .from('menus')
+        .select('*')
+        .eq('visible', true)
+        .order('sort_order', { ascending: true });
 
-    if (error) throw error;
-    const rows = (data || []) as MenuRow[];
-    if (rows.length === 0) {
-      onData([], false);
-    } else {
-      onData(rows.map(mapMenuRow), true);
-    }
-  });
+      if (error) throw error;
+      const rows = (data || []) as MenuRow[];
+      if (rows.length === 0) {
+        onData([], false);
+      } else {
+        onData(rows.map(mapMenuRow), true);
+      }
+    },
+    onError
+  );
 }
 
 export function subscribePublicPagesSupabase(
-  onData: (pages: CmsPage[], hasDbRecords: boolean) => void
+  onData: (pages: CmsPage[], hasDbRecords: boolean) => void,
+  onError?: (message: string) => void
 ): () => void {
   const client = getClient();
-  return subscribeTable('pages', async () => {
-    const { data, error } = await client
-      .from('pages')
-      .select('*')
-      .eq('status', 'published');
+  return subscribeTable(
+    'pages',
+    async () => {
+      const { data, error } = await client
+        .from('pages')
+        .select('*')
+        .eq('status', 'published');
 
-    if (error) throw error;
-    const rows = (data || []) as PageRow[];
-    if (rows.length === 0) {
-      onData([], false);
-    } else {
-      onData(rows.map(mapPageRow), true);
-    }
-  });
+      if (error) throw error;
+      const rows = (data || []) as PageRow[];
+      if (rows.length === 0) {
+        onData([], false);
+      } else {
+        onData(rows.map(mapPageRow), true);
+      }
+    },
+    onError
+  );
 }
 
 // --- Admin Listeners ---

@@ -287,7 +287,7 @@ export const PublicFooter: React.FC<PublicFooterProps> = ({
         }`}
       >
         <div
-          className={`max-w-5xl mx-auto px-6 py-4 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs ${
+          className={`max-w-5xl mx-auto px-6 py-4 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2 sm:gap-3 text-xs ${
             footerIsLight ? 'text-stone-500' : 'text-white/75'
           }`}
         >
@@ -313,7 +313,7 @@ export const PublicFooter: React.FC<PublicFooterProps> = ({
           }`}
         >
           <div
-            className={`max-w-5xl mx-auto px-6 py-2 text-center text-[11px] ${
+            className={`max-w-5xl mx-auto px-6 py-2 text-left sm:text-center text-[11px] ${
               footerIsLight ? 'text-stone-500' : 'text-white/70'
             }`}
           >

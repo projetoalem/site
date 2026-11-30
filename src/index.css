@@ -30,3 +30,41 @@
 .tabular-nums {
   font-variant-numeric: tabular-nums;
 }
+
+@keyframes cms-square-wave {
+  0%,
+  100% {
+    transform: translateY(0) scale(0.72);
+    opacity: 0.38;
+  }
+  35% {
+    transform: translateY(-6px) scale(1.12);
+    opacity: 1;
+  }
+  70% {
+    transform: translateY(0) scale(0.85);
+    opacity: 0.65;
+  }
+}
+
+@keyframes cms-square-fade {
+  0%,
+  100% {
+    opacity: 0.35;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+
+.cms-square-loader {
+  animation: cms-square-wave 1.2s ease-in-out infinite;
+  will-change: transform, opacity;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cms-square-loader {
+    animation: cms-square-fade 1.4s ease-in-out infinite;
+  }
+}
+

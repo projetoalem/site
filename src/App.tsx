@@ -9,6 +9,7 @@ import { ErrorBoundary } from './components/ErrorBoundary';
 import { PageBlockRenderer } from './components/PageBlockRenderer';
 import { PublicFooter } from './components/PublicFooter';
 import { PublicHeader } from './components/PublicHeader';
+import { LoaderPalette, SiteLoadingScreen } from './components/SiteLoadingScreen';
 import { AdminDashboard } from './components/admin/AdminDashboard';
 import {
   DEFAULT_MENUS,
@@ -23,7 +24,58 @@ import {
   subscribePublicSettings,
 } from './services/cmsService';
 import { isSupabaseConfigured } from './supabase';
-import { CmsPage, MenuItem, PageBlockSubItem, SiteSettings } from './types/cms';
+import {
+  BLUEPRINT_LIMITS,
+  CmsPage,
+  MenuItem,
+  PageBlockSubItem,
+  SiteSettings,
+} from './types/cms';
+
+const PALETTE_CACHE_KEY = 'cms_palette_cache_v1';
+
+function readCachedPalette(): LoaderPalette | null {
+  try {
+    const raw = window.localStorage.getItem(PALETTE_CACHE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as Partial<LoaderPalette>;
+    const valid = (v: unknown): v is string =>
+      typeof v === 'string' && BLUEPRINT_LIMITS.hexColorPattern.test(v.trim());
+    if (
+      valid(parsed.primaryColor) &&
+      valid(parsed.secondaryColor) &&
+      valid(parsed.accentColor) &&
+      valid(parsed.tealColor) &&
+      valid(parsed.creamColor)
+    ) {
+      return {
+        primaryColor: parsed.primaryColor.trim(),
+        secondaryColor: parsed.secondaryColor.trim(),
+        accentColor: parsed.accentColor.trim(),
+        tealColor: parsed.tealColor.trim(),
+        creamColor: parsed.creamColor.trim(),
+      };
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
+
+function writeCachedPalette(settings: SiteSettings): void {
+  try {
+    const payload: LoaderPalette = {
+      primaryColor: settings.primaryColor,
+      secondaryColor: settings.secondaryColor,
+      accentColor: settings.accentColor,
+      tealColor: settings.tealColor,
+      creamColor: settings.creamColor,
+    };
+    window.localStorage.setItem(PALETTE_CACHE_KEY, JSON.stringify(payload));
+  } catch {
+    // Ignore storage quota or private-mode restrictions.
+  }
+}
 
 function getInitialRoute(): { mode: 'public' | 'admin'; slug: string } {
   const path = window.location.pathname.replace(/^\/+|\/+$/g, '');
@@ -42,13 +94,19 @@ function AppContent() {
   const [authReady, setAuthReady] = useState(false);
   const [isAuthorizedAdmin, setIsAuthorizedAdmin] = useState(false);
 
+  const [cachedPalette, setCachedPalette] = useState<LoaderPalette | null>(() =>
+    readCachedPalette()
+  );
   const [settings, setSettings] = useState<SiteSettings>(DEFAULT_SITE_SETTINGS);
+  const [settingsReady, setSettingsReady] = useState(false);
 
   const [dbMenus, setDbMenus] = useState<MenuItem[]>([]);
   const [hasDbMenus, setHasDbMenus] = useState(false);
+  const [menusReady, setMenusReady] = useState(false);
 
   const [dbPages, setDbPages] = useState<CmsPage[]>([]);
   const [hasDbPages, setHasDbPages] = useState(false);
+  const [pagesReady, setPagesReady] = useState(false);
 
   const [selectedCard, setSelectedCard] = useState<PageBlockSubItem | null>(null);
 
@@ -81,19 +139,48 @@ function AppContent() {
   }, []);
 
   useEffect(() => {
-    const unsubSettings = subscribePublicSettings((data) => {
-      setSettings(data);
-    });
-    const unsubMenus = subscribePublicMenus((items, hasDb) => {
-      setDbMenus(items);
-      setHasDbMenus(hasDb);
-    });
-    const unsubPages = subscribePublicPages((items, hasDb) => {
-      setDbPages(items);
-      setHasDbPages(hasDb);
-    });
+    const unsubSettings = subscribePublicSettings(
+      (data, existsInDb) => {
+        setSettings(data);
+        setSettingsReady(true);
+        if (existsInDb) {
+          writeCachedPalette(data);
+          setCachedPalette({
+            primaryColor: data.primaryColor,
+            secondaryColor: data.secondaryColor,
+            accentColor: data.accentColor,
+            tealColor: data.tealColor,
+            creamColor: data.creamColor,
+          });
+        }
+      },
+      () => setSettingsReady(true)
+    );
+    const unsubMenus = subscribePublicMenus(
+      (items, hasDb) => {
+        setDbMenus(items);
+        setHasDbMenus(hasDb);
+        setMenusReady(true);
+      },
+      () => setMenusReady(true)
+    );
+    const unsubPages = subscribePublicPages(
+      (items, hasDb) => {
+        setDbPages(items);
+        setHasDbPages(hasDb);
+        setPagesReady(true);
+      },
+      () => setPagesReady(true)
+    );
+
+    const safetyTimeout = window.setTimeout(() => {
+      setSettingsReady(true);
+      setMenusReady(true);
+      setPagesReady(true);
+    }, 5000);
 
     return () => {
+      window.clearTimeout(safetyTimeout);
       unsubSettings();
       unsubMenus();
       unsubPages();
@@ -166,6 +253,21 @@ function AppContent() {
         onPreviewSlug={(slug) => navigateToPage(slug)}
       />
     );
+  }
+
+  const isPublicReady = settingsReady && menusReady && pagesReady;
+  if (!isPublicReady) {
+    const loaderPalette: LoaderPalette | null = settingsReady
+      ? {
+          primaryColor: settings.primaryColor,
+          secondaryColor: settings.secondaryColor,
+          accentColor: settings.accentColor,
+          tealColor: settings.tealColor,
+          creamColor: settings.creamColor,
+        }
+      : cachedPalette;
+
+    return <SiteLoadingScreen palette={loaderPalette} />;
   }
 
   const currentPage =

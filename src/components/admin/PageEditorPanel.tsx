@@ -202,29 +202,29 @@ export const PageEditorPanel: React.FC<PageEditorPanelProps> = ({
     { key: 'site_bg', label: 'Imagem do Site', hex: '#FAF8F5' },
     { key: 'white', label: 'Branco', hex: '#FFFFFF' },
     { key: 'neutral', label: 'Off-White', hex: '#FAF8F5' },
-    { key: 'cream', label: 'Creme', hex: settings.creamColor },
-    { key: 'purple', label: 'Roxo', hex: settings.primaryColor },
-    { key: 'magenta', label: 'Magenta', hex: settings.secondaryColor },
-    { key: 'orange', label: 'Laranja', hex: settings.accentColor },
-    { key: 'teal', label: 'Teal', hex: settings.tealColor },
+    { key: 'cream', label: 'Superfície', hex: settings.creamColor },
+    { key: 'purple', label: 'Primária', hex: settings.primaryColor },
+    { key: 'magenta', label: 'Secundária', hex: settings.secondaryColor },
+    { key: 'orange', label: 'Acento', hex: settings.accentColor },
+    { key: 'teal', label: 'Apoio', hex: settings.tealColor },
   ];
 
   const accentOptions: Array<{ key: BrandAccentKey; label: string; hex: string }> = [
-    { key: 'purple', label: 'Roxo', hex: settings.primaryColor },
-    { key: 'magenta', label: 'Magenta', hex: settings.secondaryColor },
-    { key: 'orange', label: 'Laranja', hex: settings.accentColor },
-    { key: 'teal', label: 'Teal', hex: settings.tealColor },
+    { key: 'purple', label: 'Primária', hex: settings.primaryColor },
+    { key: 'magenta', label: 'Secundária', hex: settings.secondaryColor },
+    { key: 'orange', label: 'Acento', hex: settings.accentColor },
+    { key: 'teal', label: 'Apoio', hex: settings.tealColor },
   ];
 
-  const colorOverrideOptions: Array<{ key: ColorOverrideKey; label: string }> = [
+  const colorOverrideOptions: Array<{ key: ColorOverrideKey; label: string; hex?: string }> = [
     { key: 'auto', label: 'Automático (contraste)' },
-    { key: 'purple', label: 'Roxo (paleta)' },
-    { key: 'magenta', label: 'Magenta (paleta)' },
-    { key: 'orange', label: 'Laranja (paleta)' },
-    { key: 'teal', label: 'Teal (paleta)' },
-    { key: 'cream', label: 'Creme (paleta)' },
-    { key: 'white', label: 'Branco' },
-    { key: 'dark', label: 'Escuro' },
+    { key: 'purple', label: 'Primária', hex: settings.primaryColor },
+    { key: 'magenta', label: 'Secundária', hex: settings.secondaryColor },
+    { key: 'orange', label: 'Acento', hex: settings.accentColor },
+    { key: 'teal', label: 'Apoio', hex: settings.tealColor },
+    { key: 'cream', label: 'Superfície', hex: settings.creamColor },
+    { key: 'white', label: 'Branco', hex: '#FFFFFF' },
+    { key: 'dark', label: 'Escuro', hex: '#1C1917' },
   ];
 
   const startNewPage = () => {
@@ -1197,7 +1197,7 @@ export const PageEditorPanel: React.FC<PageEditorPanelProps> = ({
                       {sameBgAndAccent && (
                         <p className="mt-2 text-[11px] text-amber-800 bg-amber-50 border border-amber-200 rounded-md px-2.5 py-1.5">
                           Fundo e Destaque estão ambos com a mesma cor — barra e subtítulo usam{' '}
-                          {previewBgIsDark ? 'Creme' : 'Roxo'} automaticamente para manter o contraste. Clique em outra cor acima (ex.: Laranja) para destacar.
+                          {previewBgIsDark ? 'Superfície' : 'Primária'} automaticamente para manter o contraste. Clique em outra cor da paleta acima para destacar.
                         </p>
                       )}
                     </div>
@@ -1235,84 +1235,115 @@ export const PageEditorPanel: React.FC<PageEditorPanelProps> = ({
                           <label className="block text-[11px] font-semibold text-stone-600 mb-1">
                             Cor do Título e Texto
                           </label>
-                          <select
-                            value={block.textColorKey || 'auto'}
-                            onChange={(e) =>
-                              updateBlock(idx, {
-                                textColorKey: e.target.value as ColorOverrideKey,
-                              })
-                            }
-                            className="w-full px-2.5 py-1.5 text-xs border border-stone-300 rounded-md bg-white"
-                          >
-                            {colorOverrideOptions.map((opt) => (
-                              <option key={opt.key} value={opt.key}>
-                                {opt.label}
-                              </option>
-                            ))}
-                          </select>
+                          <div className="flex items-center gap-2">
+                            <span
+                              className="w-4 h-4 rounded-full border border-stone-300 shrink-0"
+                              style={{
+                                backgroundColor:
+                                  previewTextHex || (previewBgIsDark ? '#FFFFFF' : '#1C1917'),
+                              }}
+                              aria-hidden="true"
+                            />
+                            <select
+                              value={block.textColorKey || 'auto'}
+                              onChange={(e) =>
+                                updateBlock(idx, {
+                                  textColorKey: e.target.value as ColorOverrideKey,
+                                })
+                              }
+                              className="w-full px-2.5 py-1.5 text-xs border border-stone-300 rounded-md bg-white"
+                            >
+                              {colorOverrideOptions.map((opt) => (
+                                <option key={opt.key} value={opt.key}>
+                                  {opt.label}
+                                </option>
+                              ))}
+                            </select>
+                          </div>
                         </div>
 
                         <div>
                           <label className="block text-[11px] font-semibold text-stone-600 mb-1">
                             Cor da Barrinha
                           </label>
-                          <select
-                            value={block.barColorKey || 'auto'}
-                            onChange={(e) =>
-                              updateBlock(idx, {
-                                barColorKey: e.target.value as ColorOverrideKey,
-                              })
-                            }
-                            className="w-full px-2.5 py-1.5 text-xs border border-stone-300 rounded-md bg-white"
-                          >
-                            {colorOverrideOptions.map((opt) => (
-                              <option key={opt.key} value={opt.key}>
-                                {opt.label}
-                              </option>
-                            ))}
-                          </select>
+                          <div className="flex items-center gap-2">
+                            <span
+                              className="w-4 h-4 rounded-full border border-stone-300 shrink-0"
+                              style={{ backgroundColor: previewBarHex }}
+                              aria-hidden="true"
+                            />
+                            <select
+                              value={block.barColorKey || 'auto'}
+                              onChange={(e) =>
+                                updateBlock(idx, {
+                                  barColorKey: e.target.value as ColorOverrideKey,
+                                })
+                              }
+                              className="w-full px-2.5 py-1.5 text-xs border border-stone-300 rounded-md bg-white"
+                            >
+                              {colorOverrideOptions.map((opt) => (
+                                <option key={opt.key} value={opt.key}>
+                                  {opt.label}
+                                </option>
+                              ))}
+                            </select>
+                          </div>
                         </div>
 
                         <div>
                           <label className="block text-[11px] font-semibold text-stone-600 mb-1">
                             Cor do Subtítulo
                           </label>
-                          <select
-                            value={block.kickerColorKey || 'auto'}
-                            onChange={(e) =>
-                              updateBlock(idx, {
-                                kickerColorKey: e.target.value as ColorOverrideKey,
-                              })
-                            }
-                            className="w-full px-2.5 py-1.5 text-xs border border-stone-300 rounded-md bg-white"
-                          >
-                            {colorOverrideOptions.map((opt) => (
-                              <option key={opt.key} value={opt.key}>
-                                {opt.label}
-                              </option>
-                            ))}
-                          </select>
+                          <div className="flex items-center gap-2">
+                            <span
+                              className="w-4 h-4 rounded-full border border-stone-300 shrink-0"
+                              style={{ backgroundColor: previewKickerHex }}
+                              aria-hidden="true"
+                            />
+                            <select
+                              value={block.kickerColorKey || 'auto'}
+                              onChange={(e) =>
+                                updateBlock(idx, {
+                                  kickerColorKey: e.target.value as ColorOverrideKey,
+                                })
+                              }
+                              className="w-full px-2.5 py-1.5 text-xs border border-stone-300 rounded-md bg-white"
+                            >
+                              {colorOverrideOptions.map((opt) => (
+                                <option key={opt.key} value={opt.key}>
+                                  {opt.label}
+                                </option>
+                              ))}
+                            </select>
+                          </div>
                         </div>
 
                         <div>
                           <label className="block text-[11px] font-semibold text-stone-600 mb-1">
                             Cor do Botão
                           </label>
-                          <select
-                            value={block.buttonColorKey || 'auto'}
-                            onChange={(e) =>
-                              updateBlock(idx, {
-                                buttonColorKey: e.target.value as ColorOverrideKey,
-                              })
-                            }
-                            className="w-full px-2.5 py-1.5 text-xs border border-stone-300 rounded-md bg-white"
-                          >
-                            {colorOverrideOptions.map((opt) => (
-                              <option key={opt.key} value={opt.key}>
-                                {opt.label}
-                              </option>
-                            ))}
-                          </select>
+                          <div className="flex items-center gap-2">
+                            <span
+                              className="w-4 h-4 rounded-full border border-stone-300 shrink-0"
+                              style={{ backgroundColor: previewBtnHex }}
+                              aria-hidden="true"
+                            />
+                            <select
+                              value={block.buttonColorKey || 'auto'}
+                              onChange={(e) =>
+                                updateBlock(idx, {
+                                  buttonColorKey: e.target.value as ColorOverrideKey,
+                                })
+                              }
+                              className="w-full px-2.5 py-1.5 text-xs border border-stone-300 rounded-md bg-white"
+                            >
+                              {colorOverrideOptions.map((opt) => (
+                                <option key={opt.key} value={opt.key}>
+                                  {opt.label}
+                                </option>
+                              ))}
+                            </select>
+                          </div>
                         </div>
                       </div>
                     )}

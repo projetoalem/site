@@ -112,44 +112,43 @@ export const GalleryLightbox: React.FC<GalleryLightboxProps> = ({
         )}
 
         <div
-          className="relative flex-1 h-full flex items-center justify-center min-w-0 min-h-0"
+          className="relative flex-1 h-full flex flex-col items-center justify-center min-w-0 min-h-0"
           onClick={(e) => {
             if (e.target === e.currentTarget) onClose();
           }}
         >
-          <div className="relative inline-flex items-center justify-center max-w-full max-h-full">
+          <div className="w-full max-w-full flex flex-col items-center justify-center min-h-0">
             <BrandImage
               src={current.imageUrl}
               alt={caption || `Foto ${activeIndex + 1}`}
               settings={settings}
               titleFallback={caption || `Foto ${activeIndex + 1}`}
-              className="max-h-[70vh] sm:max-h-[72vh] max-w-full w-auto h-auto object-contain rounded-xl shadow-2xl border border-stone-900/15 bg-stone-950/5"
+              className="max-h-[64vh] sm:max-h-[72vh] max-w-full w-auto h-auto object-contain rounded-xl shadow-2xl border border-stone-900/15 bg-stone-950/5"
             />
             {items.length > 1 && (
-              <>
+              <div
+                className="flex sm:hidden items-center justify-between w-full max-w-sm pt-2.5 px-1"
+                onClick={(e) => e.stopPropagation()}
+              >
                 <button
                   type="button"
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    goPrev();
-                  }}
-                  className="sm:hidden absolute left-2 top-1/2 -translate-y-1/2 p-2.5 rounded-full bg-white/90 active:bg-white text-stone-800 border border-stone-900/15 shadow-md transition-colors"
+                  onClick={goPrev}
+                  className="inline-flex items-center gap-1 px-3 py-1.5 rounded-full bg-white/90 active:bg-white text-stone-800 border border-stone-900/15 shadow-sm text-xs font-medium transition-colors"
                   aria-label="Foto anterior"
                 >
-                  <ChevronLeft className="w-5 h-5" />
+                  <ChevronLeft className="w-4 h-4" />
+                  <span>Anterior</span>
                 </button>
                 <button
                   type="button"
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    goNext();
-                  }}
-                  className="sm:hidden absolute right-2 top-1/2 -translate-y-1/2 p-2.5 rounded-full bg-white/90 active:bg-white text-stone-800 border border-stone-900/15 shadow-md transition-colors"
+                  onClick={goNext}
+                  className="inline-flex items-center gap-1 px-3 py-1.5 rounded-full bg-white/90 active:bg-white text-stone-800 border border-stone-900/15 shadow-sm text-xs font-medium transition-colors"
                   aria-label="Próxima foto"
                 >
-                  <ChevronRight className="w-5 h-5" />
+                  <span>Próxima</span>
+                  <ChevronRight className="w-4 h-4" />
                 </button>
-              </>
+              </div>
             )}
           </div>
         </div>
