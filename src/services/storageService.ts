@@ -75,6 +75,16 @@ async function compressImageIfNeeded(file: File): Promise<{ blob: Blob; ext: str
   });
 }
 
+export interface StorageImageItem {
+  name: string;
+  path: string;
+  url: string;
+  createdAt: string;
+  sizeBytes: number;
+}
+
+const devStorageItems: StorageImageItem[] = [];
+
 export async function uploadImageToStorage(
   file: File,
   onProgress?: (percent: number) => void
@@ -89,9 +99,28 @@ export async function uploadImageToStorage(
 
   const { blob, ext, mime } = await compressImageIfNeeded(file);
 
+  const safeBaseName =
+    file.name
+      .replace(/\.[^/.]+$/, '')
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .toLowerCase()
+      .replace(/[^a-z0-9_-]+/g, '-')
+      .slice(0, 40) || 'imagem';
+
+  const objectPath = `cms-images/${Date.now()}-${safeBaseName}.${ext}`;
+
   if (import.meta.env.DEV && !isSupabaseConfigured) {
     if (onProgress) onProgress(100);
-    return URL.createObjectURL(blob);
+    const localUrl = URL.createObjectURL(blob);
+    devStorageItems.unshift({
+      name: `${safeBaseName}.${ext}`,
+      path: objectPath,
+      url: localUrl,
+      createdAt: new Date().toISOString(),
+      sizeBytes: blob.size,
+    });
+    return localUrl;
   }
 
   if (!isSupabaseConfigured || !supabase) {
@@ -99,16 +128,6 @@ export async function uploadImageToStorage(
       'Supabase não configurado. Configure VITE_SUPABASE_URL e VITE_SUPABASE_ANON_KEY para enviar imagens.'
     );
   }
-
-  const safeBaseName = file.name
-    .replace(/\.[^/.]+$/, '')
-    .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '')
-    .toLowerCase()
-    .replace(/[^a-z0-9_-]+/g, '-')
-    .slice(0, 40) || 'imagem';
-
-  const objectPath = `cms-images/${Date.now()}-${safeBaseName}.${ext}`;
 
   if (onProgress) onProgress(30);
   const { error: uploadError } = await supabase.storage
@@ -131,3 +150,72 @@ export async function uploadImageToStorage(
   }
   return data.publicUrl;
 }
+
+export async function listStorageImages(): Promise<StorageImageItem[]> {
+  if (import.meta.env.DEV && !isSupabaseConfigured) {
+    return [...devStorageItems];
+  }
+
+  if (!isSupabaseConfigured || !supabase) {
+    throw new Error(
+      'Supabase não configurado. Configure VITE_SUPABASE_URL e VITE_SUPABASE_ANON_KEY para listar imagens.'
+    );
+  }
+
+  const results: StorageImageItem[] = [];
+  const folders = ['cms-images', ''];
+
+  for (const folder of folders) {
+    const { data, error } = await supabase.storage.from('cms-images').list(folder, {
+      limit: 100,
+      sortBy: { column: 'created_at', order: 'desc' },
+    });
+
+    if (error) {
+      if (folder === '') continue;
+      throw new Error(`Não foi possível listar imagens do Storage (${error.message}).`);
+    }
+
+    for (const entry of data || []) {
+      if (!entry.name || entry.id === null) continue;
+      if (entry.name === '.emptyFolderPlaceholder') continue;
+      const fullPath = folder ? `${folder}/${entry.name}` : entry.name;
+      const { data: pub } = supabase.storage.from('cms-images').getPublicUrl(fullPath);
+      if (!pub?.publicUrl) continue;
+
+      const sizeMeta =
+        entry.metadata && typeof entry.metadata.size === 'number' ? entry.metadata.size : 0;
+
+      results.push({
+        name: entry.name,
+        path: fullPath,
+        url: pub.publicUrl,
+        createdAt: entry.created_at || entry.updated_at || '',
+        sizeBytes: sizeMeta,
+      });
+    }
+  }
+
+  return results.sort((a, b) => (b.createdAt || '').localeCompare(a.createdAt || ''));
+}
+
+export async function deleteStorageImage(path: string): Promise<void> {
+  if (import.meta.env.DEV && !isSupabaseConfigured) {
+    const idx = devStorageItems.findIndex((item) => item.path === path);
+    if (idx !== -1) {
+      URL.revokeObjectURL(devStorageItems[idx].url);
+      devStorageItems.splice(idx, 1);
+    }
+    return;
+  }
+
+  if (!isSupabaseConfigured || !supabase) {
+    throw new Error('Supabase não configurado.');
+  }
+
+  const { error } = await supabase.storage.from('cms-images').remove([path]);
+  if (error) {
+    throw new Error(`Não foi possível excluir a imagem (${error.message}).`);
+  }
+}
+

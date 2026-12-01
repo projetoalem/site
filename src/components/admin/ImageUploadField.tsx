@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { AlertCircle, ImageIcon, Loader2, Upload } from 'lucide-react';
+import { AlertCircle, FolderOpen, ImageIcon, Loader2, Upload } from 'lucide-react';
 import { uploadImageToStorage } from '../../services/storageService';
+import { MediaLibraryModal } from './MediaLibraryPanel';
 
 interface ImageUploadFieldProps {
   label?: string;
@@ -20,6 +21,7 @@ export const ImageUploadField: React.FC<ImageUploadFieldProps> = ({
   const [progress, setProgress] = useState(0);
   const [error, setError] = useState<string | null>(null);
   const [previewFailed, setPreviewFailed] = useState(false);
+  const [libraryOpen, setLibraryOpen] = useState(false);
 
   useEffect(() => {
     setPreviewFailed(false);
@@ -47,14 +49,14 @@ export const ImageUploadField: React.FC<ImageUploadFieldProps> = ({
   return (
     <div className="space-y-1.5">
       {label && <label className="block text-xs font-semibold text-stone-700">{label}</label>}
-      <div className="flex items-center gap-2">
+      <div className="flex flex-wrap items-center gap-2">
         <input
           type="text"
           maxLength={500}
           value={value}
           onChange={(e) => onChange(e.target.value)}
           placeholder={placeholder}
-          className="flex-1 min-w-0 px-2.5 py-1.5 text-xs border border-stone-300 rounded-lg bg-white"
+          className="flex-1 min-w-[140px] px-2.5 py-1.5 text-xs border border-stone-300 rounded-lg bg-white"
         />
         <input
           ref={inputRef}
@@ -63,6 +65,15 @@ export const ImageUploadField: React.FC<ImageUploadFieldProps> = ({
           onChange={handleFileChange}
           className="hidden"
         />
+        <button
+          type="button"
+          onClick={() => setLibraryOpen(true)}
+          className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium text-stone-700 bg-white border border-stone-300 hover:bg-stone-50 rounded-lg whitespace-nowrap shrink-0"
+          title="Escolher imagem já enviada"
+        >
+          <FolderOpen className="w-3.5 h-3.5" />
+          <span>Biblioteca</span>
+        </button>
         <button
           type="button"
           disabled={uploading}
@@ -108,6 +119,13 @@ export const ImageUploadField: React.FC<ImageUploadFieldProps> = ({
           <span>{error}</span>
         </div>
       )}
+
+      <MediaLibraryModal
+        open={libraryOpen}
+        selectedUrl={value}
+        onSelect={onChange}
+        onClose={() => setLibraryOpen(false)}
+      />
     </div>
   );
 };

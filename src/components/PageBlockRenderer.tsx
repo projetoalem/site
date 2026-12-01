@@ -1,17 +1,13 @@
 import React, { useMemo, useState } from 'react';
 import {
-  AlertCircle,
   ArrowRight,
-  CheckCircle2,
   Expand,
   ExternalLink,
   Mail,
   MapPin,
   Phone,
-  Send,
   Video,
 } from 'lucide-react';
-import { submitContactMessage } from '../services/cmsService';
 import {
   BlockBackgroundKey,
   BrandAccentKey,
@@ -30,6 +26,7 @@ import {
   parseVideoEmbedUrl,
   sanitizeCustomHtml,
 } from '../utils/mediaAndSanitize';
+import { isExternalHref, isHttpUrl, resolveNavigationTarget } from '../utils/navigation';
 import { BrandImage } from './BrandArtwork';
 import { GalleryLightbox } from './GalleryLightbox';
 
@@ -284,12 +281,7 @@ export const PageBlockRenderer: React.FC<PageBlockRendererProps> = ({
   onSelectCard,
 }) => {
   const resolveAction = (target: string) => {
-    if (!target) return;
-    if (target.startsWith('http://') || target.startsWith('https://')) {
-      window.open(target, '_blank', 'noopener,noreferrer');
-    } else {
-      onNavigatePage(target.replace(/^\//, '') || 'home');
-    }
+    resolveNavigationTarget(target, onNavigatePage, true);
   };
 
   const visibleBlocks = (page.blocks || []).filter((b) => !b.hidden);
@@ -415,7 +407,11 @@ const SingleBlock: React.FC<SingleBlockProps> = ({
             )}
           </div>
           {heroImage && (
-            <HeroImageDisplay src={heroImage} alt={block.heading || settings.siteName} />
+            <HeroImageDisplay
+              src={heroImage}
+              alt={block.heading || settings.siteName}
+              loading="eager"
+            />
           )}
         </div>
       </section>
@@ -682,7 +678,8 @@ const SingleBlock: React.FC<SingleBlockProps> = ({
                   (!block.imageFit && /\/assets\/aistudio\/logo_/i.test(item.imageUrl || ''));
                 const rawLink = (item.linkUrl || '').trim();
                 const hasFullText = Boolean((item.fullText || '').trim());
-                const isExternal = /^https?:\/\//i.test(rawLink);
+                const isExternal = isExternalHref(rawLink);
+                const opensNewTab = isHttpUrl(rawLink);
                 const isExpandable = hasFullText || (item.description || '').length > 160;
                 const isInteractive = isExpandable || Boolean(rawLink);
                 const actionLabel =
@@ -740,8 +737,8 @@ const SingleBlock: React.FC<SingleBlockProps> = ({
                           {rawLink && !hasFullText && isExternal ? (
                             <a
                               href={rawLink}
-                              target="_blank"
-                              rel="noopener noreferrer"
+                              target={opensNewTab ? '_blank' : undefined}
+                              rel={opensNewTab ? 'noopener noreferrer' : undefined}
                               onClick={(e) => e.stopPropagation()}
                               className="font-semibold inline-flex items-center gap-1.5 hover:underline underline-offset-4"
                               style={{ color: cardActionColor }}
@@ -1094,7 +1091,8 @@ const SingleBlock: React.FC<SingleBlockProps> = ({
             <div className={`grid ${colClass} items-center justify-items-center gap-8 sm:gap-10`}>
               {items.map((item, idx) => {
                 const rawLink = (item.linkUrl || '').trim();
-                const isExternal = /^https?:\/\//i.test(rawLink);
+                const isExternal = isExternalHref(rawLink);
+                const opensNewTab = isHttpUrl(rawLink);
                 const hasImage = Boolean((item.imageUrl || '').trim());
                 const caption = (item.description || '').trim();
                 const category = (item.meta || '').trim();
@@ -1145,8 +1143,8 @@ const SingleBlock: React.FC<SingleBlockProps> = ({
                     <a
                       key={idx}
                       href={rawLink}
-                      target="_blank"
-                      rel="noopener noreferrer"
+                      target={opensNewTab ? '_blank' : undefined}
+                      rel={opensNewTab ? 'noopener noreferrer' : undefined}
                       title={item.title || rawLink}
                       className={`${itemClass} hover:opacity-80`}
                     >
@@ -1427,6 +1425,7 @@ const HeroImageDisplay: React.FC<{
   orderClass?: string;
   mutedClass?: string;
   mutedStyle?: React.CSSProperties;
+  loading?: 'lazy' | 'eager';
 }> = ({
   src,
   alt,
@@ -1437,6 +1436,7 @@ const HeroImageDisplay: React.FC<{
   orderClass = '',
   mutedClass = 'text-stone-500',
   mutedStyle,
+  loading = 'lazy',
 }) => {
   const [failed, setFailed] = useState(false);
 
@@ -1469,6 +1469,8 @@ const HeroImageDisplay: React.FC<{
     <img
       src={src}
       alt={alt}
+      loading={loading}
+      decoding="async"
       referrerPolicy="no-referrer"
       onError={() => setFailed(true)}
       className={`${sizeClass} object-contain mx-auto rounded-2xl transition-transform duration-300 ${
@@ -1532,60 +1534,28 @@ const ContactBlock: React.FC<{
   settings: SiteSettings;
   theme: BlockTheme;
 }> = ({ block, settings, theme }) => {
-  const [name, setName] = useState('');
-  const [email, setEmail] = useState('');
-  const [subject, setSubject] = useState('');
-  const [message, setMessage] = useState('');
-  const [submitting, setSubmitting] = useState(false);
-  const [feedback, setFeedback] = useState<{ type: 'success' | 'error'; text: string } | null>(
-    null
-  );
-
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setFeedback(null);
-
-    if (
-      name.trim().length < 2 ||
-      email.trim().length < 5 ||
-      subject.trim().length < 2 ||
-      message.trim().length < 10
-    ) {
-      setFeedback({
-        type: 'error',
-        text: 'Preencha todos os campos (a mensagem deve ter ao menos 10 caracteres).',
-      });
-      return;
-    }
-
-    setSubmitting(true);
-    try {
-      await submitContactMessage({ name, email, subject, message });
-      setFeedback({
-        type: 'success',
-        text: 'Mensagem enviada com sucesso! Nossa equipe responderá em breve.',
-      });
-      setName('');
-      setEmail('');
-      setSubject('');
-      setMessage('');
-    } catch {
-      setFeedback({
-        type: 'error',
-        text: 'Não foi possível enviar sua mensagem agora. Tente novamente em instantes.',
-      });
-    } finally {
-      setSubmitting(false);
-    }
-  };
-
   const contactSectionClass = 'border-b border-stone-900/12';
   const bodyAlignClass = getTextAlignClass(block.bodyAlign);
+  const hasContactChannels = Boolean(
+    settings.contactEmail || settings.contactPhone || settings.locationText
+  );
+  const cleanTelHref = settings.contactPhone
+    ? `tel:${settings.contactPhone.replace(/[^\d+]/g, '')}`
+    : '';
+  const surfaceClass = theme.effectiveIsDarkTextBase
+    ? theme.isDarkBg
+      ? 'bg-white/10 border-white/20'
+      : 'bg-stone-950/75 border-white/20'
+    : 'bg-white border-stone-200';
 
   return (
     <section className={contactSectionClass} style={{ backgroundColor: theme.bgHex }}>
-      <div className="max-w-5xl mx-auto px-6 py-14 sm:py-18 grid grid-cols-1 lg:grid-cols-12 gap-10">
-        <div className="lg:col-span-5 space-y-6">
+      <div
+        className={`max-w-5xl mx-auto px-6 py-14 sm:py-18 ${
+          hasContactChannels ? 'grid grid-cols-1 lg:grid-cols-12 gap-10 items-start' : ''
+        }`}
+      >
+        <div className={hasContactChannels ? 'lg:col-span-6 space-y-6' : 'max-w-3xl space-y-6'}>
           <div
             className="h-1 w-12 rounded-full"
             style={{ backgroundColor: theme.barColor }}
@@ -1612,127 +1582,80 @@ const ContactBlock: React.FC<{
               dangerouslySetInnerHTML={{ __html: formatInlineRichText(block.body) }}
             />
           )}
+        </div>
 
-          <div
-            className={`border-t ${theme.borderClass} pt-6 space-y-4 text-sm ${theme.proseClass}`}
-            style={theme.proseStyle}
-          >
+        {hasContactChannels && (
+          <div className={`lg:col-span-6 border rounded-2xl p-6 sm:p-8 space-y-5 ${surfaceClass}`}>
             {settings.contactEmail && (
-              <div className="flex items-center gap-3">
-                <Mail className="w-4 h-4 shrink-0" style={{ color: theme.kickerColor }} />
-                <span>{settings.contactEmail}</span>
+              <div className="flex items-start gap-3.5">
+                <Mail className="w-5 h-5 shrink-0 mt-0.5" style={{ color: theme.kickerColor }} />
+                <div className="space-y-0.5 min-w-0">
+                  <p
+                    className={`text-[11px] font-semibold uppercase tracking-[0.14em] ${theme.mutedClass}`}
+                    style={theme.mutedStyle}
+                  >
+                    E-mail
+                  </p>
+                  <a
+                    href={`mailto:${settings.contactEmail.trim()}`}
+                    className={`text-sm font-medium underline-offset-2 hover:underline break-all ${theme.headingClass}`}
+                    style={theme.headingStyle}
+                  >
+                    {settings.contactEmail}
+                  </a>
+                </div>
               </div>
             )}
+
             {settings.contactPhone && (
-              <div className="flex items-center gap-3">
-                <Phone className="w-4 h-4 shrink-0" style={{ color: theme.kickerColor }} />
-                <span className="tabular-nums">{settings.contactPhone}</span>
+              <div
+                className={`flex items-start gap-3.5 ${
+                  settings.contactEmail ? `border-t ${theme.borderClass} pt-5` : ''
+                }`}
+              >
+                <Phone className="w-5 h-5 shrink-0 mt-0.5" style={{ color: theme.kickerColor }} />
+                <div className="space-y-0.5">
+                  <p
+                    className={`text-[11px] font-semibold uppercase tracking-[0.14em] ${theme.mutedClass}`}
+                    style={theme.mutedStyle}
+                  >
+                    Telefone
+                  </p>
+                  <a
+                    href={cleanTelHref}
+                    className={`text-sm font-medium tabular-nums underline-offset-2 hover:underline ${theme.headingClass}`}
+                    style={theme.headingStyle}
+                  >
+                    {settings.contactPhone}
+                  </a>
+                </div>
               </div>
             )}
+
             {settings.locationText && (
-              <div className="flex items-start gap-3">
-                <MapPin className="w-4 h-4 shrink-0 mt-0.5" style={{ color: theme.kickerColor }} />
-                <span>{settings.locationText}</span>
+              <div
+                className={`flex items-start gap-3.5 ${
+                  settings.contactEmail || settings.contactPhone
+                    ? `border-t ${theme.borderClass} pt-5`
+                    : ''
+                }`}
+              >
+                <MapPin className="w-5 h-5 shrink-0 mt-0.5" style={{ color: theme.kickerColor }} />
+                <div className="space-y-0.5">
+                  <p
+                    className={`text-[11px] font-semibold uppercase tracking-[0.14em] ${theme.mutedClass}`}
+                    style={theme.mutedStyle}
+                  >
+                    Localização
+                  </p>
+                  <p className={`text-sm ${theme.proseClass}`} style={theme.proseStyle}>
+                    {settings.locationText}
+                  </p>
+                </div>
               </div>
             )}
           </div>
-        </div>
-
-        <div className="lg:col-span-7 bg-white border border-stone-200 rounded-2xl p-6 sm:p-8">
-          <form onSubmit={handleSubmit} className="space-y-4">
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              <div>
-                <label htmlFor="contact-name" className="block text-xs font-semibold text-stone-700 mb-1.5">
-                  Seu nome
-                </label>
-                <input
-                  id="contact-name"
-                  type="text"
-                  required
-                  maxLength={100}
-                  value={name}
-                  onChange={(e) => setName(e.target.value)}
-                  placeholder="Nome completo"
-                  className="w-full px-3.5 py-2.5 text-sm border border-stone-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#4A1D51]"
-                />
-              </div>
-              <div>
-                <label htmlFor="contact-email" className="block text-xs font-semibold text-stone-700 mb-1.5">
-                  E-mail
-                </label>
-                <input
-                  id="contact-email"
-                  type="email"
-                  required
-                  maxLength={120}
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value)}
-                  placeholder="voce@exemplo.org"
-                  className="w-full px-3.5 py-2.5 text-sm border border-stone-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#4A1D51]"
-                />
-              </div>
-            </div>
-
-            <div>
-              <label htmlFor="contact-subject" className="block text-xs font-semibold text-stone-700 mb-1.5">
-                Assunto
-              </label>
-              <input
-                id="contact-subject"
-                type="text"
-                required
-                maxLength={140}
-                value={subject}
-                onChange={(e) => setSubject(e.target.value)}
-                placeholder="Parceria escolar, oficina, diálogo..."
-                className="w-full px-3.5 py-2.5 text-sm border border-stone-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#4A1D51]"
-              />
-            </div>
-
-            <div>
-              <label htmlFor="contact-message" className="block text-xs font-semibold text-stone-700 mb-1.5">
-                Mensagem
-              </label>
-              <textarea
-                id="contact-message"
-                required
-                rows={4}
-                maxLength={2000}
-                value={message}
-                onChange={(e) => setMessage(e.target.value)}
-                placeholder="Conte como podemos colaborar..."
-                className="w-full px-3.5 py-2.5 text-sm border border-stone-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#4A1D51]"
-              />
-            </div>
-
-            {feedback && (
-              <div
-                className={`flex items-start gap-2.5 p-3.5 rounded-lg text-sm border ${
-                  feedback.type === 'success'
-                    ? 'bg-emerald-50 border-emerald-200 text-emerald-900'
-                    : 'bg-rose-50 border-rose-200 text-rose-900'
-                }`}
-              >
-                {feedback.type === 'success' ? (
-                  <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5 text-emerald-700" />
-                ) : (
-                  <AlertCircle className="w-4 h-4 shrink-0 mt-0.5 text-rose-700" />
-                )}
-                <span>{feedback.text}</span>
-              </div>
-            )}
-
-            <button
-              type="submit"
-              disabled={submitting}
-              className={`inline-flex items-center gap-2 px-6 py-3 text-sm font-semibold rounded-xl transition-opacity hover:opacity-90 disabled:opacity-50 ${theme.buttonBorderClass}`}
-              style={{ backgroundColor: theme.buttonBg, color: theme.buttonText }}
-            >
-              <Send className="w-4 h-4" />
-              <span>{submitting ? 'Enviando...' : 'Enviar Mensagem'}</span>
-            </button>
-          </form>
-        </div>
+        )}
       </div>
     </section>
   );

@@ -8,28 +8,22 @@ import {
   addAdminUserSupabase,
   checkIsRegisteredAdminSupabase,
   deleteCmsPageSupabase,
-  deleteContactMessageSupabase,
   deleteMenuItemSupabase,
   removeAdminUserSupabase,
   saveCmsPageSupabase,
   saveMenuItemSupabase,
   saveSiteSettingsSupabase,
   seedAlemDoRecreioDefaultsSupabase,
-  submitContactMessageSupabase,
   subscribeAdminMenusSupabase,
   subscribeAdminPagesSupabase,
   subscribeAdminsSupabase,
-  subscribeContactMessagesSupabase,
   subscribePublicMenusSupabase,
   subscribePublicPagesSupabase,
   subscribePublicSettingsSupabase,
-  updateContactMessageStatusSupabase,
 } from './supabaseCmsService';
 import {
   AdminUser,
   CmsPage,
-  ContactMessage,
-  ContactMessageStatus,
   MenuItem,
   sanitizeId,
   sanitizeSlug,
@@ -49,7 +43,6 @@ interface DevSandboxState {
   settings: SiteSettings;
   menus: MenuItem[];
   pages: CmsPage[];
-  messages: ContactMessage[];
   admins: AdminUser[];
 }
 
@@ -57,7 +50,6 @@ const devSandboxState: DevSandboxState = {
   settings: { ...DEFAULT_SITE_SETTINGS },
   menus: JSON.parse(JSON.stringify(DEFAULT_MENUS)) as MenuItem[],
   pages: JSON.parse(JSON.stringify(DEFAULT_PAGES)) as CmsPage[],
-  messages: [],
   admins: [
     {
       id: 'dev-local-admin',
@@ -73,7 +65,6 @@ const devListeners = {
   settings: new Set<() => void>(),
   menus: new Set<() => void>(),
   pages: new Set<() => void>(),
-  messages: new Set<() => void>(),
   admins: new Set<() => void>(),
 };
 
@@ -182,22 +173,6 @@ export function subscribeAdminPages(onData: (pages: CmsPage[]) => void): () => v
     return () => {};
   }
   return subscribeAdminPagesSupabase(onData);
-}
-
-export function subscribeContactMessages(onData: (items: ContactMessage[]) => void): () => void {
-  if (import.meta.env.DEV && !isSupabaseConfigured) {
-    const emit = () => onData([...devSandboxState.messages]);
-    devListeners.messages.add(emit);
-    emit();
-    return () => {
-      devListeners.messages.delete(emit);
-    };
-  }
-  if (!isSupabaseConfigured) {
-    onData([]);
-    return () => {};
-  }
-  return subscribeContactMessagesSupabase(onData);
 }
 
 export function subscribeAdmins(
@@ -309,54 +284,6 @@ export async function deleteCmsPage(id: string): Promise<void> {
   return deleteCmsPageSupabase(id);
 }
 
-export async function submitContactMessage(input: {
-  name: string;
-  email: string;
-  subject: string;
-  message: string;
-}): Promise<void> {
-  if (import.meta.env.DEV && !isSupabaseConfigured) {
-    devSandboxState.messages = [
-      {
-        id: `msg-${Date.now()}`,
-        ...input,
-        status: 'new',
-        createdAt: new Date().toISOString(),
-      },
-      ...devSandboxState.messages,
-    ];
-    notifyDev('messages');
-    return;
-  }
-  assertSupabaseReady();
-  return submitContactMessageSupabase(input);
-}
-
-export async function updateContactMessageStatus(
-  id: string,
-  status: ContactMessageStatus
-): Promise<void> {
-  if (import.meta.env.DEV && !isSupabaseConfigured) {
-    devSandboxState.messages = devSandboxState.messages.map((m) =>
-      m.id === id ? { ...m, status } : m
-    );
-    notifyDev('messages');
-    return;
-  }
-  assertSupabaseReady();
-  return updateContactMessageStatusSupabase(id, status);
-}
-
-export async function deleteContactMessage(id: string): Promise<void> {
-  if (import.meta.env.DEV && !isSupabaseConfigured) {
-    devSandboxState.messages = devSandboxState.messages.filter((m) => m.id !== id);
-    notifyDev('messages');
-    return;
-  }
-  assertSupabaseReady();
-  return deleteContactMessageSupabase(id);
-}
-
 export async function addAdminUser(
   input: { uid: string; email: string; name: string; role: 'admin' | 'editor' },
   currentUid: string
@@ -382,6 +309,103 @@ export async function removeAdminUser(uid: string): Promise<void> {
   }
   assertSupabaseReady();
   return removeAdminUserSupabase(uid);
+}
+
+export interface BlueprintImportPayload {
+  siteSettings?: Partial<SiteSettings>;
+  menus?: Array<Partial<MenuItem>>;
+  pages?: Array<Partial<CmsPage>>;
+}
+
+export async function importProjectBlueprint(
+  payload: BlueprintImportPayload,
+  uid: string,
+  options: { replaceExisting?: boolean; existingMenus?: MenuItem[]; existingPages?: CmsPage[] } = {}
+): Promise<{ settingsUpdated: boolean; menusCount: number; pagesCount: number }> {
+  const { replaceExisting = false, existingMenus = [], existingPages = [] } = options;
+  let settingsUpdated = false;
+  let menusCount = 0;
+  let pagesCount = 0;
+
+  if (payload.siteSettings && typeof payload.siteSettings === 'object') {
+    const mergedSettings: Omit<SiteSettings, 'id' | 'updatedAt' | 'updatedBy'> = {
+      ...DEFAULT_SITE_SETTINGS,
+      ...payload.siteSettings,
+    };
+    await saveSiteSettings(mergedSettings, uid);
+    settingsUpdated = true;
+  }
+
+  if (Array.isArray(payload.menus)) {
+    const importedMenuIds = new Set<string>();
+    for (const raw of payload.menus) {
+      if (!raw || typeof raw !== 'object' || !raw.label || !raw.target) continue;
+      const id = sanitizeId(String(raw.id || `menu-${raw.location || 'header'}-${raw.label}`));
+      importedMenuIds.add(id);
+      await saveMenuItem(
+        {
+          id,
+          label: String(raw.label),
+          location: raw.location === 'footer' ? 'footer' : 'header',
+          linkType: raw.linkType === 'external' ? 'external' : 'page',
+          target: String(raw.target),
+          order: typeof raw.order === 'number' ? raw.order : 0,
+          parentId: typeof raw.parentId === 'string' ? raw.parentId : '',
+          visible: raw.visible !== false,
+          openInNewTab: Boolean(raw.openInNewTab),
+        },
+        uid,
+        true
+      );
+      menusCount += 1;
+    }
+
+    if (replaceExisting) {
+      for (const existing of existingMenus) {
+        if (!importedMenuIds.has(existing.id)) {
+          await deleteMenuItem(existing.id);
+        }
+      }
+    }
+  }
+
+  if (Array.isArray(payload.pages)) {
+    const importedPageIds = new Set<string>();
+    const existingBySlug = new Map(existingPages.map((p) => [p.slug, p]));
+
+    for (const raw of payload.pages) {
+      if (!raw || typeof raw !== 'object' || !raw.title) continue;
+      const slug = sanitizeSlug(String(raw.slug || raw.title), true);
+      const matchedExisting = existingBySlug.get(slug);
+      const id = matchedExisting?.id || sanitizeId(String(raw.id || slug));
+      importedPageIds.add(id);
+
+      await saveCmsPage(
+        {
+          id,
+          slug,
+          title: String(raw.title),
+          seoDescription: typeof raw.seoDescription === 'string' ? raw.seoDescription : '',
+          status: raw.status === 'draft' ? 'draft' : 'published',
+          showInSitemap: raw.showInSitemap !== false,
+          blocks: Array.isArray(raw.blocks) ? raw.blocks : [],
+        },
+        uid,
+        true
+      );
+      pagesCount += 1;
+    }
+
+    if (replaceExisting) {
+      for (const existing of existingPages) {
+        if (!importedPageIds.has(existing.id)) {
+          await deleteCmsPage(existing.id);
+        }
+      }
+    }
+  }
+
+  return { settingsUpdated, menusCount, pagesCount };
 }
 
 export async function seedAlemDoRecreioDefaults(uid: string, overwriteExisting = false): Promise<number> {

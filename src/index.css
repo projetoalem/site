@@ -49,16 +49,6 @@
   }
 }
 
-@keyframes cms-band-breath {
-  0%,
-  100% {
-    opacity: 0.18;
-  }
-  50% {
-    opacity: 1;
-  }
-}
-
 .cms-band-ltr {
   animation-name: cms-band-ltr;
   animation-timing-function: linear;
@@ -71,14 +61,4 @@
   animation-timing-function: linear;
   animation-iteration-count: infinite;
   will-change: transform;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .cms-band-ltr:not(.cms-band-force),
-  .cms-band-rtl:not(.cms-band-force) {
-    animation-name: cms-band-breath;
-    animation-timing-function: ease-in-out;
-    animation-duration: 1.8s !important;
-    transform: translate3d(var(--reduced-x, 18vw), 0, 0);
-  }
 }

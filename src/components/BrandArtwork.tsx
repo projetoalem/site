@@ -10,6 +10,7 @@ interface BrandImageProps {
   accent?: 'purple' | 'magenta' | 'orange' | 'teal' | 'cream';
   titleFallback?: string;
   hideWhenEmpty?: boolean;
+  loading?: 'lazy' | 'eager';
 }
 
 export const BrandImage: React.FC<BrandImageProps> = ({
@@ -18,6 +19,7 @@ export const BrandImage: React.FC<BrandImageProps> = ({
   className = '',
   titleFallback,
   hideWhenEmpty = false,
+  loading = 'lazy',
 }) => {
   const [failed, setFailed] = useState(false);
 
@@ -47,6 +49,8 @@ export const BrandImage: React.FC<BrandImageProps> = ({
     <img
       src={cleanSrc}
       alt={alt}
+      loading={loading}
+      decoding="async"
       referrerPolicy="no-referrer"
       onError={() => setFailed(true)}
       className={className}

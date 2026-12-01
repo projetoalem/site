@@ -10,6 +10,7 @@ import { PageBlockRenderer } from './components/PageBlockRenderer';
 import { PublicFooter } from './components/PublicFooter';
 import { PublicHeader } from './components/PublicHeader';
 import { LoaderPalette, SiteLoadingScreen } from './components/SiteLoadingScreen';
+import { SitemapPage } from './components/SitemapPage';
 import { AdminDashboard } from './components/admin/AdminDashboard';
 import {
   DEFAULT_MENUS,
@@ -19,6 +20,7 @@ import {
 import { CmsAuthUser, subscribeAuthState } from './services/authService';
 import {
   checkIsRegisteredAdmin,
+  subscribeAdminPages,
   subscribePublicMenus,
   subscribePublicPages,
   subscribePublicSettings,
@@ -33,6 +35,16 @@ import {
 } from './types/cms';
 
 const PALETTE_CACHE_KEY = 'cms_palette_cache_v1';
+
+function upsertMetaTag(attr: 'name' | 'property', key: string, content: string): void {
+  let tag = document.querySelector<HTMLMetaElement>(`meta[${attr}="${key}"]`);
+  if (!tag) {
+    tag = document.createElement('meta');
+    tag.setAttribute(attr, key);
+    document.head.appendChild(tag);
+  }
+  tag.content = content;
+}
 
 function readCachedPalette(): LoaderPalette | null {
   try {
@@ -164,28 +176,45 @@ function AppContent() {
       },
       () => setMenusReady(true)
     );
-    const unsubPages = subscribePublicPages(
-      (items, hasDb) => {
-        setDbPages(items);
-        setHasDbPages(hasDb);
-        setPagesReady(true);
-      },
-      () => setPagesReady(true)
-    );
 
     const safetyTimeout = window.setTimeout(() => {
       setSettingsReady(true);
       setMenusReady(true);
-      setPagesReady(true);
     }, 5000);
 
     return () => {
       window.clearTimeout(safetyTimeout);
       unsubSettings();
       unsubMenus();
-      unsubPages();
     };
   }, []);
+
+  useEffect(() => {
+    const canPreviewDrafts = Boolean(authReady && user && isAuthorizedAdmin);
+    const unsubPages = canPreviewDrafts
+      ? subscribeAdminPages((items) => {
+          setDbPages(items);
+          setHasDbPages(items.length > 0);
+          setPagesReady(true);
+        })
+      : subscribePublicPages(
+          (items, hasDb) => {
+            setDbPages(items);
+            setHasDbPages(hasDb);
+            setPagesReady(true);
+          },
+          () => setPagesReady(true)
+        );
+
+    const safetyTimeout = window.setTimeout(() => {
+      setPagesReady(true);
+    }, 5000);
+
+    return () => {
+      window.clearTimeout(safetyTimeout);
+      unsubPages();
+    };
+  }, [authReady, user, isAuthorizedAdmin]);
 
   useEffect(() => {
     const root = document.documentElement;
@@ -194,7 +223,6 @@ function AppContent() {
     root.style.setProperty('--brand-accent', settings.accentColor);
     root.style.setProperty('--brand-teal', settings.tealColor);
     root.style.setProperty('--brand-cream', settings.creamColor);
-    document.title = `${settings.siteName} — ${settings.tagline || settings.subtitle}`;
 
     const iconHref = settings.faviconUrl?.trim();
     if (iconHref && (iconHref.startsWith('/') || iconHref.startsWith('https://') || iconHref.startsWith('http://'))) {
@@ -228,6 +256,70 @@ function AppContent() {
 
   const activeMenus = hasDbMenus ? dbMenus : DEFAULT_MENUS;
   const activePages = hasDbPages ? dbPages : DEFAULT_PAGES;
+
+  const normalizedSlug = activeSlug.replace(/^\/+|\/+$/g, '') || 'home';
+  const exactMatchedPage = activePages.find((p) => p.slug === normalizedSlug);
+  const isSitemapRoute = viewMode === 'public' && normalizedSlug === 'mapa-do-site' && !exactMatchedPage;
+  const isHomeRoute = normalizedSlug === 'home';
+  const resolvedPublicPage =
+    exactMatchedPage ||
+    (isHomeRoute ? activePages.find((p) => p.slug === 'home') || activePages[0] : undefined);
+  const isNotFoundRoute = viewMode === 'public' && !isSitemapRoute && !resolvedPublicPage;
+
+  useEffect(() => {
+    const baseLabel = settings.tagline || settings.subtitle;
+    const canonicalUrl = `${window.location.origin}${window.location.pathname}`;
+
+    if (viewMode === 'admin') {
+      const adminTitle = `Painel CMS — ${settings.siteName}`;
+      document.title = adminTitle;
+      upsertMetaTag('name', 'robots', 'noindex, nofollow');
+      upsertMetaTag('property', 'og:title', adminTitle);
+      upsertMetaTag('property', 'og:url', canonicalUrl);
+      return;
+    }
+
+    let nextTitle: string;
+    if (isSitemapRoute) {
+      nextTitle = `Mapa do Site — ${settings.siteName}`;
+    } else if (isNotFoundRoute) {
+      nextTitle = `Página não encontrada — ${settings.siteName}`;
+    } else if (resolvedPublicPage && resolvedPublicPage.slug !== 'home') {
+      nextTitle = `${resolvedPublicPage.title} — ${settings.siteName}`;
+    } else {
+      nextTitle = baseLabel ? `${settings.siteName} — ${baseLabel}` : settings.siteName;
+    }
+    document.title = nextTitle;
+
+    const metaDesc = isSitemapRoute
+      ? `Índice de páginas publicadas e navegação de ${settings.siteName}.`
+      : isNotFoundRoute
+        ? `A página solicitada não foi encontrada em ${settings.siteName}.`
+        : resolvedPublicPage?.seoDescription?.trim() || settings.description;
+
+    if (metaDesc) {
+      upsertMetaTag('name', 'description', metaDesc);
+      upsertMetaTag('property', 'og:description', metaDesc);
+    }
+
+    upsertMetaTag('property', 'og:title', nextTitle);
+    upsertMetaTag('property', 'og:url', canonicalUrl);
+    upsertMetaTag(
+      'name',
+      'robots',
+      isNotFoundRoute || resolvedPublicPage?.status === 'draft'
+        ? 'noindex, nofollow'
+        : 'index, follow'
+    );
+
+    let canonicalLink = document.querySelector<HTMLLinkElement>('link[rel="canonical"]');
+    if (!canonicalLink) {
+      canonicalLink = document.createElement('link');
+      canonicalLink.rel = 'canonical';
+      document.head.appendChild(canonicalLink);
+    }
+    canonicalLink.href = canonicalUrl;
+  }, [viewMode, isSitemapRoute, isNotFoundRoute, resolvedPublicPage, settings]);
 
   const navigateToPage = (slug: string) => {
     const clean = slug.replace(/^\/+|\/+$/g, '') || 'home';
@@ -270,10 +362,7 @@ function AppContent() {
     return <SiteLoadingScreen palette={loaderPalette} />;
   }
 
-  const currentPage =
-    activePages.find((p) => p.slug === activeSlug) ||
-    activePages.find((p) => p.slug === 'home') ||
-    activePages[0];
+  const currentPage = resolvedPublicPage;
 
   const rawSiteBg = (settings.siteBackgroundUrl || '').trim();
   const allowBlobBg = import.meta.env.DEV && !isSupabaseConfigured;
@@ -285,12 +374,35 @@ function AppContent() {
       ? encodeURI(rawSiteBg).replace(/"/g, '%22')
       : '';
 
+  const isDraftPreview = Boolean(isAuthorizedAdmin && currentPage?.status === 'draft');
+
   return (
     <div className="min-h-screen flex flex-col bg-[#FAF8F5] text-[#1C1917]">
+      {isDraftPreview && (
+        <div className="bg-amber-950 text-amber-50 px-4 py-2 text-xs flex flex-wrap items-center justify-between gap-2 z-50">
+          <span>
+            <strong>Modo Rascunho:</strong> a página &ldquo;{currentPage?.title}&rdquo; está oculta para visitantes comuns.
+          </span>
+          <button
+            type="button"
+            onClick={openAdmin}
+            className="px-3 py-1 rounded bg-amber-200 text-amber-950 font-semibold hover:bg-amber-100 transition-colors"
+          >
+            Voltar ao Painel
+          </button>
+        </div>
+      )}
+
       <PublicHeader
         settings={settings}
         menus={activeMenus}
-        activeSlug={currentPage?.slug || 'home'}
+        activeSlug={
+          isSitemapRoute
+            ? 'mapa-do-site'
+            : currentPage
+              ? currentPage.slug
+              : normalizedSlug
+        }
         onNavigatePage={navigateToPage}
       />
 
@@ -306,7 +418,14 @@ function AppContent() {
             }}
           />
         )}
-        {currentPage ? (
+        {isSitemapRoute ? (
+          <SitemapPage
+            pages={activePages}
+            menus={activeMenus}
+            settings={settings}
+            onNavigatePage={navigateToPage}
+          />
+        ) : currentPage ? (
           <PageBlockRenderer
             page={currentPage}
             settings={settings}
@@ -314,17 +433,37 @@ function AppContent() {
             onSelectCard={setSelectedCard}
           />
         ) : (
-          <div className="max-w-3xl mx-auto px-6 py-24 text-center space-y-4">
-            <h1 className="text-2xl font-bold text-stone-900">Página não encontrada</h1>
-            <button
-              type="button"
-              onClick={() => navigateToPage('home')}
-              className="px-5 py-2.5 text-sm font-semibold text-white rounded-lg"
-              style={{ backgroundColor: settings.primaryColor }}
+          <section className="max-w-2xl mx-auto px-6 py-24 sm:py-32 text-center space-y-6">
+            <p
+              className="font-mono-tabular text-sm font-semibold uppercase tracking-[0.22em]"
+              style={{ color: settings.secondaryColor }}
             >
-              Voltar ao Início
-            </button>
-          </div>
+              Erro 404
+            </p>
+            <h1 className="text-3xl sm:text-4xl font-bold text-stone-900">
+              Página não encontrada
+            </h1>
+            <p className="text-sm sm:text-base text-stone-600 leading-relaxed">
+              O endereço <span className="font-mono-tabular text-stone-800">/{normalizedSlug}</span> não corresponde a nenhuma página publicada no momento.
+            </p>
+            <div className="flex flex-wrap items-center justify-center gap-3 pt-2">
+              <button
+                type="button"
+                onClick={() => navigateToPage('home')}
+                className="px-5 py-2.5 text-sm font-semibold text-white rounded-lg hover:opacity-90 transition-opacity"
+                style={{ backgroundColor: settings.primaryColor }}
+              >
+                Voltar ao Início
+              </button>
+              <button
+                type="button"
+                onClick={() => navigateToPage('mapa-do-site')}
+                className="px-5 py-2.5 text-sm font-semibold text-stone-800 bg-white border border-stone-300 rounded-lg hover:bg-stone-50 transition-colors"
+              >
+                Ver Mapa do Site
+              </button>
+            </div>
+          </section>
         )}
       </main>
 

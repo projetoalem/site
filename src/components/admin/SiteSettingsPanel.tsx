@@ -1,19 +1,26 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { AlertCircle, CheckCircle2, Eye, RotateCcw, Save, X } from 'lucide-react';
 import { DEFAULT_SITE_SETTINGS } from '../../data/defaultAlemDoRecreio';
 import { saveSiteSettings } from '../../services/cmsService';
 import { SiteSettings } from '../../types/cms';
+import { useModalA11y } from '../../utils/useModalA11y';
 import { SiteLoadingScreen } from '../SiteLoadingScreen';
 import { ImageUploadField } from './ImageUploadField';
 
 interface SiteSettingsPanelProps {
   settings: SiteSettings;
   uid: string;
+  onDirtyChange?: (dirty: boolean) => void;
 }
 
-export const SiteSettingsPanel: React.FC<SiteSettingsPanelProps> = ({ settings, uid }) => {
+export const SiteSettingsPanel: React.FC<SiteSettingsPanelProps> = ({
+  settings,
+  uid,
+  onDirtyChange,
+}) => {
   const [form, setForm] = useState<SiteSettings>(settings);
+  const [baselineJson, setBaselineJson] = useState<string>(() => JSON.stringify(settings));
   const [transparencyInput, setTransparencyInput] = useState<string>(
     String(settings.siteBackgroundTransparency ?? 16)
   );
@@ -24,17 +31,36 @@ export const SiteSettingsPanel: React.FC<SiteSettingsPanelProps> = ({ settings, 
 
   useEffect(() => {
     setForm(settings);
+    setBaselineJson(JSON.stringify(settings));
     setTransparencyInput(String(settings.siteBackgroundTransparency ?? 16));
   }, [settings]);
 
+  const isDirty = useMemo(
+    () => JSON.stringify(form) !== baselineJson,
+    [form, baselineJson]
+  );
+
   useEffect(() => {
-    if (!loaderPreviewMode) return;
-    const handleKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setLoaderPreviewMode(null);
+    onDirtyChange?.(isDirty);
+  }, [isDirty, onDirtyChange]);
+
+  useEffect(() => {
+    return () => {
+      onDirtyChange?.(false);
     };
-    window.addEventListener('keydown', handleKey);
-    return () => window.removeEventListener('keydown', handleKey);
-  }, [loaderPreviewMode]);
+  }, [onDirtyChange]);
+
+  useEffect(() => {
+    if (!isDirty) return;
+    const handleBeforeUnload = (e: BeforeUnloadEvent) => {
+      e.preventDefault();
+      e.returnValue = '';
+    };
+    window.addEventListener('beforeunload', handleBeforeUnload);
+    return () => window.removeEventListener('beforeunload', handleBeforeUnload);
+  }, [isDirty]);
+
+  useModalA11y(Boolean(loaderPreviewMode), () => setLoaderPreviewMode(null));
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -43,6 +69,7 @@ export const SiteSettingsPanel: React.FC<SiteSettingsPanelProps> = ({ settings, 
     setSaveError(null);
     try {
       await saveSiteSettings(form, uid);
+      setBaselineJson(JSON.stringify(form));
       setSavedNotice(true);
     } catch (err) {
       setSaveError(

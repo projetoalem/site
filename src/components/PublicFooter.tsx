@@ -1,7 +1,9 @@
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Check, Copy, Mail, MapPin, Phone, X } from 'lucide-react';
 import { MenuItem, SiteSettings } from '../types/cms';
+import { resolveNavigationTarget } from '../utils/navigation';
+import { useModalA11y } from '../utils/useModalA11y';
 
 interface PublicFooterProps {
   settings: SiteSettings;
@@ -41,14 +43,8 @@ export const PublicFooter: React.FC<PublicFooterProps> = ({
     setLogoError(false);
   }, [settings.logoVerticalUrl]);
 
-  useEffect(() => {
-    if (!devModalOpen) return;
-    const handleKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setDevModalOpen(false);
-    };
-    window.addEventListener('keydown', handleKey);
-    return () => window.removeEventListener('keydown', handleKey);
-  }, [devModalOpen]);
+  const closeDevModal = useCallback(() => setDevModalOpen(false), []);
+  useModalA11y(devModalOpen, closeDevModal);
 
   const footerItems = menus
     .filter((m) => m.location === 'footer' && m.visible)
@@ -56,12 +52,9 @@ export const PublicFooter: React.FC<PublicFooterProps> = ({
 
   const handleLinkClick = (item: MenuItem) => {
     if (item.linkType === 'external') {
-      const targetUrl = item.target.trim();
-      if (/^https?:\/\//i.test(targetUrl)) {
-        window.open(targetUrl, item.openInNewTab ? '_blank' : '_self', 'noopener,noreferrer');
-      }
+      resolveNavigationTarget(item.target, onNavigatePage, item.openInNewTab);
     } else {
-      onNavigatePage(item.target.replace(/^\//, '') || 'home');
+      onNavigatePage(item.target.replace(/^\/+|\/+$/g, '') || 'home');
     }
   };
 
@@ -256,7 +249,12 @@ export const PublicFooter: React.FC<PublicFooterProps> = ({
                   className="w-4 h-4 shrink-0"
                   style={{ color: footerIsLight ? settings.tealColor : settings.creamColor }}
                 />
-                <span>{settings.contactEmail}</span>
+                <a
+                  href={`mailto:${settings.contactEmail.trim()}`}
+                  className="underline-offset-2 hover:underline break-all"
+                >
+                  {settings.contactEmail}
+                </a>
               </div>
             )}
             {settings.contactPhone && (
@@ -265,7 +263,12 @@ export const PublicFooter: React.FC<PublicFooterProps> = ({
                   className="w-4 h-4 shrink-0"
                   style={{ color: footerIsLight ? settings.accentColor : settings.creamColor }}
                 />
-                <span className="tabular-nums">{settings.contactPhone}</span>
+                <a
+                  href={`tel:${settings.contactPhone.replace(/[^\d+]/g, '')}`}
+                  className="tabular-nums underline-offset-2 hover:underline"
+                >
+                  {settings.contactPhone}
+                </a>
               </div>
             )}
             {settings.locationText && (
@@ -313,21 +316,34 @@ export const PublicFooter: React.FC<PublicFooterProps> = ({
           }`}
         >
           <div
-            className={`max-w-5xl mx-auto px-6 py-2 text-left sm:text-center text-[11px] ${
+            className={`max-w-5xl mx-auto px-6 py-2 flex flex-wrap items-center justify-between gap-x-4 gap-y-1 text-[11px] ${
               footerIsLight ? 'text-stone-500' : 'text-white/70'
             }`}
           >
-            <span>Desenvolvido por </span>
+            <div>
+              <span>Desenvolvido por </span>
+              <button
+                type="button"
+                onClick={() => setDevModalOpen(true)}
+                className={`underline underline-offset-2 font-medium transition-colors ${
+                  footerIsLight
+                    ? 'text-stone-600 hover:text-stone-900'
+                    : 'text-white/85 hover:text-white'
+                }`}
+              >
+                Hugo Moreira
+              </button>
+            </div>
             <button
               type="button"
-              onClick={() => setDevModalOpen(true)}
-              className={`underline underline-offset-2 font-medium transition-colors ${
+              onClick={() => onNavigatePage('mapa-do-site')}
+              className={`ml-auto transition-colors ${
                 footerIsLight
-                  ? 'text-stone-600 hover:text-stone-900'
-                  : 'text-white/85 hover:text-white'
+                  ? 'text-stone-400 hover:text-stone-600'
+                  : 'text-white/65 hover:text-white'
               }`}
             >
-              Hugo Moreira
+              Mapa do Site
             </button>
           </div>
         </div>

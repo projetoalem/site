@@ -3,15 +3,14 @@
 -- Cole este arquivo no SQL Editor do Supabase e clique em "Run".
 --
 -- O que ele faz:
---   1) Limpa todo o conteúdo do site (configurações, menus, páginas e mensagens).
+--   1) Limpa todo o conteúdo do site (configurações, menus e páginas).
 --   2) Mantém a tabela public.admins para você NÃO perder acesso ao /admin.
 -- ============================================================================
 
 truncate table
   public.site_settings,
   public.menus,
-  public.pages,
-  public.contact_messages;
+  public.pages;
 
 -- ----------------------------------------------------------------------------
 -- OPCIONAL: Se quiser também zerar os administradores (ex.: trocar de cliente)

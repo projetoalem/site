@@ -1,17 +1,20 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
+  AlertTriangle,
   ArrowLeft,
   CheckCircle2,
   Database,
   Download,
   FileText,
+  Image as ImageIcon,
   LayoutDashboard,
   LogIn,
   LogOut,
-  Mail,
   Menu as MenuIcon,
   Palette,
   Shield,
+  Upload,
+  X,
 } from 'lucide-react';
 import {
   CmsAuthUser,
@@ -20,22 +23,24 @@ import {
   signOutCms,
 } from '../../services/authService';
 import {
+  BlueprintImportPayload,
+  importProjectBlueprint,
   seedAlemDoRecreioDefaults,
   subscribeAdminMenus,
   subscribeAdminPages,
   subscribeAdmins,
-  subscribeContactMessages,
 } from '../../services/cmsService';
 import { isSupabaseConfigured, supabaseConfigError } from '../../supabase';
 import {
   AdminUser,
   CmsPage,
-  ContactMessage,
   MenuItem,
   SiteSettings,
 } from '../../types/cms';
+import { useModalA11y } from '../../utils/useModalA11y';
+import { MediaLibraryPanel } from './MediaLibraryPanel';
 import { MenuManagerPanel } from './MenuManagerPanel';
-import { AdminsPanel, MessagesPanel } from './MessagesAndAdminsPanel';
+import { AdminsPanel } from './MessagesAndAdminsPanel';
 import { PageEditorPanel } from './PageEditorPanel';
 import { SiteSettingsPanel } from './SiteSettingsPanel';
 
@@ -43,8 +48,8 @@ type AdminTab =
   | 'overview'
   | 'pages'
   | 'menus'
+  | 'media'
   | 'settings'
-  | 'messages'
   | 'admins';
 
 interface AdminDashboardProps {
@@ -60,10 +65,23 @@ const TAB_LABELS: Record<AdminTab, string> = {
   overview: 'Visão Geral',
   pages: 'Páginas & Blocos',
   menus: 'Menus Dinâmicos',
+  media: 'Biblioteca de Mídia',
   settings: 'Identidade & Tema',
-  messages: 'Mensagens',
   admins: 'Administradores',
 };
+
+interface PendingNavigationAction {
+  label: string;
+  run: () => void;
+}
+
+interface ParsedImportPreview {
+  fileName: string;
+  payload: BlueprintImportPayload;
+  hasSettings: boolean;
+  menusCount: number;
+  pagesCount: number;
+}
 
 export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   user,
@@ -76,7 +94,6 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   const [activeTab, setActiveTab] = useState<AdminTab>('overview');
   const [pages, setPages] = useState<CmsPage[]>([]);
   const [menus, setMenus] = useState<MenuItem[]>([]);
-  const [messages, setMessages] = useState<ContactMessage[]>([]);
   const [admins, setAdmins] = useState<AdminUser[]>([]);
   const [adminsLoadError, setAdminsLoadError] = useState<string | null>(null);
   const [authError, setAuthError] = useState<string | null>(null);
@@ -86,12 +103,23 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   const [seeding, setSeeding] = useState(false);
   const [seedNotice, setSeedNotice] = useState<string | null>(null);
 
+  const [hasUnsavedChanges, setHasUnsavedChanges] = useState(false);
+  const [pendingAction, setPendingAction] = useState<PendingNavigationAction | null>(null);
+
+  const importInputRef = useRef<HTMLInputElement | null>(null);
+  const [importPreview, setImportPreview] = useState<ParsedImportPreview | null>(null);
+  const [importing, setImporting] = useState(false);
+
+  useModalA11y(Boolean(pendingAction), () => setPendingAction(null));
+  useModalA11y(Boolean(importPreview), () => {
+    if (!importing) setImportPreview(null);
+  });
+
   useEffect(() => {
     if (!authReady || !user || !isAuthorizedAdmin) return;
 
     const unsubMenus = subscribeAdminMenus(setMenus);
     const unsubPages = subscribeAdminPages(setPages);
-    const unsubMessages = subscribeContactMessages(setMessages);
     const unsubAdmins = subscribeAdmins(
       (list) => {
         setAdmins(list);
@@ -103,7 +131,6 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
     return () => {
       unsubMenus();
       unsubPages();
-      unsubMessages();
       unsubAdmins();
     };
   }, [authReady, user, isAuthorizedAdmin]);
@@ -159,6 +186,80 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
     a.download = `${settings.siteName.toLowerCase().replace(/\s+/g, '-')}-cms-export.json`;
     a.click();
     URL.revokeObjectURL(url);
+  };
+
+  const handleSelectImportFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    setAuthError(null);
+    setSeedNotice(null);
+
+    try {
+      const text = await file.text();
+      const parsed = JSON.parse(text) as BlueprintImportPayload;
+      if (!parsed || typeof parsed !== 'object') {
+        throw new Error('Estrutura JSON inválida.');
+      }
+
+      const hasSettings = Boolean(parsed.siteSettings && typeof parsed.siteSettings === 'object');
+      const menusCount = Array.isArray(parsed.menus) ? parsed.menus.length : 0;
+      const pagesCount = Array.isArray(parsed.pages) ? parsed.pages.length : 0;
+
+      if (!hasSettings && menusCount === 0 && pagesCount === 0) {
+        throw new Error(
+          'O arquivo JSON não contém siteSettings, menus ou pages compatíveis com este CMS.'
+        );
+      }
+
+      setImportPreview({
+        fileName: file.name,
+        payload: parsed,
+        hasSettings,
+        menusCount,
+        pagesCount,
+      });
+    } catch (err) {
+      setAuthError(
+        err instanceof Error ? err.message : 'Não foi possível ler o arquivo JSON selecionado.'
+      );
+    }
+  };
+
+  const handleConfirmImport = async (replaceExisting: boolean) => {
+    if (!user || !importPreview) return;
+    setImporting(true);
+    setAuthError(null);
+    setSeedNotice(null);
+    try {
+      const result = await importProjectBlueprint(importPreview.payload, user.uid, {
+        replaceExisting,
+        existingMenus: menus,
+        existingPages: pages,
+      });
+      setImportPreview(null);
+      setSeedNotice(
+        `Importação concluída (${replaceExisting ? 'substituição completa' : 'mesclagem'}): ${
+          result.pagesCount
+        } página(s), ${result.menusCount} item(ns) de menu${
+          result.settingsUpdated ? ' e identidade visual atualizada' : ''
+        }.`
+      );
+    } catch (err) {
+      setAuthError(
+        err instanceof Error ? err.message : 'Falha ao importar os dados do arquivo JSON.'
+      );
+    } finally {
+      setImporting(false);
+    }
+  };
+
+  const guardUnsaved = (action: () => void, label: string) => {
+    if (hasUnsavedChanges) {
+      setPendingAction({ label, run: action });
+      return;
+    }
+    action();
   };
 
   if (!authReady) {
@@ -318,7 +419,6 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
     );
   }
 
-  const unreadMessages = messages.filter((m) => m.status === 'new').length;
   const totalBlocks = pages.reduce((acc, p) => acc + (p.blocks?.length || 0), 0);
 
   const navItems: Array<{
@@ -330,8 +430,8 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
     { id: 'overview', label: 'Visão Geral', icon: <LayoutDashboard className="w-4 h-4" /> },
     { id: 'pages', label: 'Páginas & Blocos', icon: <FileText className="w-4 h-4" />, count: pages.length },
     { id: 'menus', label: 'Menus Dinâmicos', icon: <MenuIcon className="w-4 h-4" />, count: menus.length },
+    { id: 'media', label: 'Biblioteca de Mídia', icon: <ImageIcon className="w-4 h-4" /> },
     { id: 'settings', label: 'Identidade & Tema', icon: <Palette className="w-4 h-4" /> },
-    { id: 'messages', label: 'Mensagens', icon: <Mail className="w-4 h-4" />, count: unreadMessages },
     { id: 'admins', label: 'Administradores', icon: <Shield className="w-4 h-4" /> },
   ];
 
@@ -347,7 +447,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
           </div>
           <button
             type="button"
-            onClick={onBackToSite}
+            onClick={() => guardUnsaved(onBackToSite, 'voltar ao site público')}
             className="lg:hidden inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium border border-stone-200 rounded-lg"
           >
             <ArrowLeft className="w-3.5 h-3.5" /> Site
@@ -361,7 +461,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
               <button
                 key={item.id}
                 type="button"
-                onClick={() => setActiveTab(item.id)}
+                onClick={() => {
+                  if (item.id === activeTab) return;
+                  guardUnsaved(() => setActiveTab(item.id), `abrir "${item.label}"`);
+                }}
                 className={`flex items-center justify-between gap-2 px-3 py-2.5 rounded-lg text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
                   active
                     ? 'text-white'
@@ -409,10 +512,15 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
             <span className="font-medium text-stone-800">Painel CMS</span>
             <span aria-hidden="true">/</span>
             <span className="text-stone-600">{TAB_LABELS[activeTab]}</span>
+            {hasUnsavedChanges && (
+              <span className="ml-2 px-2 py-0.5 rounded bg-amber-100 text-amber-900 font-medium text-[11px]">
+                Alterações não salvas
+              </span>
+            )}
           </div>
           <button
             type="button"
-            onClick={onBackToSite}
+            onClick={() => guardUnsaved(onBackToSite, 'voltar ao site público')}
             className="inline-flex items-center gap-2 px-4 py-2 text-xs font-semibold text-stone-800 border border-stone-300 rounded-lg hover:bg-stone-50 whitespace-nowrap shrink-0"
           >
             <ArrowLeft className="w-3.5 h-3.5" />
@@ -442,7 +550,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
 
           {activeTab === 'overview' && (
             <div className="space-y-6">
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
                 <div className="bg-white border border-stone-200 rounded-xl p-5 space-y-1">
                   <p className="text-xs text-stone-500">Páginas no CMS</p>
                   <p className="text-2xl font-bold text-stone-900 tabular-nums">{pages.length}</p>
@@ -459,13 +567,6 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                   <p className="text-xs text-stone-500">Itens de Menu</p>
                   <p className="text-2xl font-bold text-stone-900 tabular-nums">{menus.length}</p>
                   <p className="text-xs text-stone-500">Cabeçalho e rodapé</p>
-                </div>
-                <div className="bg-white border border-stone-200 rounded-xl p-5 space-y-1">
-                  <p className="text-xs text-stone-500">Mensagens Recebidas</p>
-                  <p className="text-2xl font-bold text-stone-900 tabular-nums">
-                    {messages.length}
-                  </p>
-                  <p className="text-xs text-stone-500">{unreadMessages} não lidas</p>
                 </div>
               </div>
 
@@ -487,6 +588,21 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                   </button>
                   <button
                     type="button"
+                    onClick={() => importInputRef.current?.click()}
+                    className="inline-flex items-center gap-2 px-4 py-2 text-xs font-semibold text-stone-800 border border-stone-300 rounded-lg hover:bg-stone-50"
+                  >
+                    <Upload className="w-4 h-4" />
+                    Importar JSON do Projeto
+                  </button>
+                  <input
+                    ref={importInputRef}
+                    type="file"
+                    accept="application/json,.json"
+                    onChange={handleSelectImportFile}
+                    className="hidden"
+                  />
+                  <button
+                    type="button"
                     disabled={seeding}
                     onClick={() => handleSeedDefaults(false)}
                     className="inline-flex items-center gap-2 px-4 py-2 text-xs font-medium text-stone-700 border border-stone-200 rounded-lg hover:bg-stone-50 disabled:opacity-50"
@@ -504,7 +620,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
               pages={pages}
               settings={settings}
               uid={user.uid}
-              onPreviewSlug={onPreviewSlug}
+              onPreviewSlug={(slug) =>
+                guardUnsaved(() => onPreviewSlug(slug), `visualizar "/${slug}"`)
+              }
+              onDirtyChange={setHasUnsavedChanges}
             />
           )}
 
@@ -512,11 +631,15 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
             <MenuManagerPanel menus={menus} pages={pages} uid={user.uid} />
           )}
 
-          {activeTab === 'settings' && (
-            <SiteSettingsPanel settings={settings} uid={user.uid} />
-          )}
+          {activeTab === 'media' && <MediaLibraryPanel />}
 
-          {activeTab === 'messages' && <MessagesPanel messages={messages} />}
+          {activeTab === 'settings' && (
+            <SiteSettingsPanel
+              settings={settings}
+              uid={user.uid}
+              onDirtyChange={setHasUnsavedChanges}
+            />
+          )}
 
           {activeTab === 'admins' && (
             <AdminsPanel
@@ -528,6 +651,135 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
           )}
         </main>
       </div>
+
+      {pendingAction && (
+        <div
+          className="fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-center justify-center p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="unsaved-guard-title"
+          onClick={() => setPendingAction(null)}
+        >
+          <div
+            className="bg-white rounded-2xl max-w-md w-full p-6 shadow-xl border border-stone-200 space-y-4"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-start gap-3">
+              <div className="w-9 h-9 rounded-full bg-amber-100 text-amber-700 flex items-center justify-center shrink-0">
+                <AlertTriangle className="w-5 h-5" />
+              </div>
+              <div className="space-y-1">
+                <h3 id="unsaved-guard-title" className="text-base font-bold text-stone-900">
+                  Alterações não salvas
+                </h3>
+                <p className="text-xs text-stone-600 leading-relaxed">
+                  Você fez edições que ainda não foram salvas no banco. Deseja descartar essas alterações para {pendingAction.label}?
+                </p>
+              </div>
+            </div>
+            <div className="flex items-center justify-end gap-2 pt-2">
+              <button
+                type="button"
+                onClick={() => setPendingAction(null)}
+                className="px-4 py-2 text-xs font-medium text-stone-700 border border-stone-200 rounded-lg hover:bg-stone-50"
+              >
+                Continuar editando
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  const run = pendingAction.run;
+                  setPendingAction(null);
+                  setHasUnsavedChanges(false);
+                  run();
+                }}
+                className="px-4 py-2 text-xs font-semibold text-white bg-rose-600 hover:bg-rose-700 rounded-lg"
+              >
+                Descartar alterações
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {importPreview && (
+        <div
+          className="fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-center justify-center p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="import-json-title"
+          onClick={() => {
+            if (!importing) setImportPreview(null);
+          }}
+        >
+          <div
+            className="bg-white rounded-2xl max-w-lg w-full p-6 shadow-xl border border-stone-200 space-y-4"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-start justify-between gap-3">
+              <div className="space-y-1">
+                <h3 id="import-json-title" className="text-base font-bold text-stone-900">
+                  Importar Configuração JSON
+                </h3>
+                <p className="text-xs text-stone-500">
+                  Arquivo selecionado: <strong className="text-stone-700">{importPreview.fileName}</strong>
+                </p>
+              </div>
+              <button
+                type="button"
+                disabled={importing}
+                onClick={() => setImportPreview(null)}
+                aria-label="Fechar"
+                className="p-1.5 rounded-lg text-stone-500 hover:bg-stone-100 disabled:opacity-40"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="p-3.5 bg-stone-50 border border-stone-200 rounded-xl text-xs text-stone-700 space-y-1.5">
+              <p className="font-semibold text-stone-900">Conteúdo detectado no backup:</p>
+              <ul className="list-disc list-inside space-y-0.5">
+                <li>Identidade Visual & Tema: {importPreview.hasSettings ? 'Sim' : 'Não incluído'}</li>
+                <li>Menus dinâmicos: {importPreview.menusCount} item(ns)</li>
+                <li>Páginas modulares: {importPreview.pagesCount} página(s)</li>
+              </ul>
+            </div>
+
+            <div className="p-3 bg-amber-50 border border-amber-200 rounded-xl text-[11px] text-amber-900 leading-relaxed">
+              <strong>Mesclar</strong> atualiza os itens presentes no arquivo e preserva páginas/menus extras já existentes.{' '}
+              <strong>Substituir tudo</strong> remove páginas e menus que não estiverem neste JSON.
+            </div>
+
+            <div className="flex flex-wrap items-center justify-end gap-2 pt-2">
+              <button
+                type="button"
+                disabled={importing}
+                onClick={() => setImportPreview(null)}
+                className="px-3.5 py-2 text-xs font-medium text-stone-700 border border-stone-200 rounded-lg hover:bg-stone-50 disabled:opacity-50"
+              >
+                Cancelar
+              </button>
+              <button
+                type="button"
+                disabled={importing}
+                onClick={() => void handleConfirmImport(false)}
+                className="px-4 py-2 text-xs font-semibold text-white rounded-lg hover:opacity-90 disabled:opacity-50"
+                style={{ backgroundColor: settings.primaryColor }}
+              >
+                {importing ? 'Importando...' : 'Mesclar com existentes'}
+              </button>
+              <button
+                type="button"
+                disabled={importing}
+                onClick={() => void handleConfirmImport(true)}
+                className="px-4 py-2 text-xs font-semibold text-white bg-rose-600 hover:bg-rose-700 rounded-lg disabled:opacity-50"
+              >
+                {importing ? 'Importando...' : 'Substituir tudo'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

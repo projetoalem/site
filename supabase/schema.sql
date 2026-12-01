@@ -89,16 +89,6 @@ create table if not exists public.pages (
 alter table public.pages drop constraint if exists pages_slug_check;
 alter table public.pages add constraint pages_slug_check check (slug ~ '^[a-z0-9/-]{1,80}$');
 
-create table if not exists public.contact_messages (
-  id text primary key check (id ~ '^[a-zA-Z0-9_-]{1,128}$'),
-  name text not null check (char_length(name) between 2 and 100),
-  email text not null check (char_length(email) between 5 and 120),
-  subject text not null check (char_length(subject) between 2 and 140),
-  message text not null check (char_length(message) between 10 and 2000),
-  status text not null default 'new' check (status in ('new', 'read', 'archived')),
-  created_at timestamptz not null default now()
-);
-
 create table if not exists public.admins (
   id text primary key check (id ~ '^[a-zA-Z0-9_-]{1,128}$'),
   email text not null check (char_length(email) between 5 and 120),
@@ -155,13 +145,11 @@ grant execute on function public.is_cms_admin() to authenticated;
 grant usage on schema public to anon, authenticated;
 
 grant select on table public.site_settings, public.menus, public.pages to anon;
-grant insert on table public.contact_messages to anon;
 
 grant select, insert, update, delete on table
   public.site_settings,
   public.menus,
   public.pages,
-  public.contact_messages,
   public.admins
 to authenticated;
 
@@ -169,7 +157,6 @@ to authenticated;
 alter table public.site_settings enable row level security;
 alter table public.menus enable row level security;
 alter table public.pages enable row level security;
-alter table public.contact_messages enable row level security;
 alter table public.admins enable row level security;
 
 -- Políticas: site_settings
@@ -207,28 +194,6 @@ create policy "pages_admin_write"
   on public.pages for all
   using (public.is_cms_admin())
   with check (public.is_cms_admin());
-
--- Políticas: contact_messages (visitantes apenas enviam; apenas admins leem/gerenciam)
-drop policy if exists "contact_messages_public_insert" on public.contact_messages;
-create policy "contact_messages_public_insert"
-  on public.contact_messages for insert
-  with check (status = 'new');
-
-drop policy if exists "contact_messages_admin_select" on public.contact_messages;
-create policy "contact_messages_admin_select"
-  on public.contact_messages for select
-  using (public.is_cms_admin());
-
-drop policy if exists "contact_messages_admin_update" on public.contact_messages;
-create policy "contact_messages_admin_update"
-  on public.contact_messages for update
-  using (public.is_cms_admin())
-  with check (public.is_cms_admin());
-
-drop policy if exists "contact_messages_admin_delete" on public.contact_messages;
-create policy "contact_messages_admin_delete"
-  on public.contact_messages for delete
-  using (public.is_cms_admin());
 
 -- Políticas: admins
 drop policy if exists "admins_self_or_admin_read" on public.admins;

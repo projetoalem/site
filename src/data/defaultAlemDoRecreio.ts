@@ -200,7 +200,7 @@ export const DEFAULT_PAGES: CmsPage[] = [
         type: 'contact_section',
         heading: 'Vamos conversar?',
         subheading: 'Contato & Parcerias',
-        body: 'Envie uma mensagem pelo formulário abaixo para entrar em contato com a nossa equipe.',
+        body: 'Entre em contato com a nossa equipe pelos canais de atendimento para parcerias, oficinas e informações.',
         background: 'neutral',
         accent: 'orange',
         ctaLabel: '',

@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   AlertCircle,
   ArrowDown,
@@ -49,6 +49,7 @@ interface PageEditorPanelProps {
   settings: SiteSettings;
   uid: string;
   onPreviewSlug: (slug: string) => void;
+  onDirtyChange?: (dirty: boolean) => void;
 }
 
 const createEmptyBlock = (type: BlockType): PageBlock => ({
@@ -182,8 +183,11 @@ export const PageEditorPanel: React.FC<PageEditorPanelProps> = ({
   settings,
   uid,
   onPreviewSlug,
+  onDirtyChange,
 }) => {
   const [editingPage, setEditingPage] = useState<CmsPage | null>(null);
+  const [initialPageSnapshot, setInitialPageSnapshot] = useState<string | null>(null);
+  const [confirmDiscard, setConfirmDiscard] = useState(false);
   const [isNew, setIsNew] = useState(false);
   const [saving, setSaving] = useState(false);
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
@@ -230,9 +234,44 @@ export const PageEditorPanel: React.FC<PageEditorPanelProps> = ({
     { key: 'dark', label: 'Escuro', hex: '#1C1917' },
   ];
 
+  const isDirty = useMemo(() => {
+    if (!editingPage || initialPageSnapshot === null) return false;
+    return JSON.stringify(editingPage) !== initialPageSnapshot;
+  }, [editingPage, initialPageSnapshot]);
+
+  useEffect(() => {
+    onDirtyChange?.(isDirty);
+  }, [isDirty, onDirtyChange]);
+
+  useEffect(() => {
+    return () => {
+      onDirtyChange?.(false);
+    };
+  }, [onDirtyChange]);
+
+  useEffect(() => {
+    if (!isDirty) return;
+    const handleBeforeUnload = (e: BeforeUnloadEvent) => {
+      e.preventDefault();
+      e.returnValue = '';
+    };
+    window.addEventListener('beforeunload', handleBeforeUnload);
+    return () => window.removeEventListener('beforeunload', handleBeforeUnload);
+  }, [isDirty]);
+
   const startNewPage = () => {
     const starterBlock = createEmptyBlock('rich_text');
+    const draftPage: CmsPage = {
+      id: '',
+      slug: '',
+      title: '',
+      seoDescription: '',
+      status: 'draft',
+      showInSitemap: true,
+      blocks: [starterBlock],
+    };
     setIsNew(true);
+    setConfirmDiscard(false);
     setNotice(null);
     setCopyHint(null);
     setErrorMsg(null);
@@ -241,19 +280,14 @@ export const PageEditorPanel: React.FC<PageEditorPanelProps> = ({
     setItemActionModes({});
     setExpandedFineColors({});
     setExpandedBlocks({ [starterBlock.id]: true });
-    setEditingPage({
-      id: '',
-      slug: '',
-      title: '',
-      seoDescription: '',
-      status: 'draft',
-      showInSitemap: true,
-      blocks: [starterBlock],
-    });
+    setInitialPageSnapshot(JSON.stringify(draftPage));
+    setEditingPage(draftPage);
   };
 
   const startEditPage = (page: CmsPage) => {
+    const cloned = JSON.parse(JSON.stringify(page)) as CmsPage;
     setIsNew(false);
+    setConfirmDiscard(false);
     setNotice(null);
     setCopyHint(null);
     setErrorMsg(null);
@@ -262,7 +296,8 @@ export const PageEditorPanel: React.FC<PageEditorPanelProps> = ({
     setItemActionModes({});
     setExpandedFineColors({});
     setExpandedBlocks({});
-    setEditingPage(JSON.parse(JSON.stringify(page)) as CmsPage);
+    setInitialPageSnapshot(JSON.stringify(cloned));
+    setEditingPage(cloned);
   };
 
   const duplicatePage = (page: CmsPage) => {
@@ -287,6 +322,7 @@ export const PageEditorPanel: React.FC<PageEditorPanelProps> = ({
     }));
 
     setIsNew(true);
+    setConfirmDiscard(false);
     setNotice(null);
     setErrorMsg(null);
     setEditorViewMode('edit');
@@ -297,7 +333,18 @@ export const PageEditorPanel: React.FC<PageEditorPanelProps> = ({
     setCopyHint(
       `Cópia criada a partir de "${page.title}". Ajuste o título, o slug e clique em Salvar Página quando finalizar.`
     );
+    setInitialPageSnapshot(JSON.stringify(cloned));
     setEditingPage(cloned);
+  };
+
+  const handleCancelEdit = () => {
+    if (isDirty) {
+      setConfirmDiscard(true);
+      return;
+    }
+    setEditingPage(null);
+    setInitialPageSnapshot(null);
+    setConfirmDiscard(false);
   };
 
   const handleSave = async (e: React.FormEvent) => {
@@ -319,6 +366,8 @@ export const PageEditorPanel: React.FC<PageEditorPanelProps> = ({
       );
       setNotice('Página salva no banco de dados com sucesso.');
       setEditingPage(null);
+      setInitialPageSnapshot(null);
+      setConfirmDiscard(false);
     } catch (err) {
       setErrorMsg(
         err instanceof Error ? err.message : 'Não foi possível salvar a página no banco de dados.'
@@ -514,14 +563,38 @@ export const PageEditorPanel: React.FC<PageEditorPanelProps> = ({
                 Visualizar
               </button>
             </div>
-            <button
-              type="button"
-              onClick={() => setEditingPage(null)}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium text-stone-700 bg-stone-100 hover:bg-stone-200 rounded-lg"
-            >
-              <X className="w-4 h-4" />
-              Cancelar
-            </button>
+            {confirmDiscard ? (
+              <div className="inline-flex items-center gap-1.5 bg-amber-50 border border-amber-200 rounded-lg px-2.5 py-1.5">
+                <span className="text-[11px] font-medium text-amber-900">Descartar alterações?</span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setEditingPage(null);
+                    setInitialPageSnapshot(null);
+                    setConfirmDiscard(false);
+                  }}
+                  className="px-2 py-1 text-[11px] font-semibold text-white bg-rose-600 rounded hover:bg-rose-700"
+                >
+                  Descartar
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setConfirmDiscard(false)}
+                  className="px-2 py-1 text-[11px] font-medium text-stone-700 bg-white border border-stone-200 rounded hover:bg-stone-50"
+                >
+                  Continuar
+                </button>
+              </div>
+            ) : (
+              <button
+                type="button"
+                onClick={handleCancelEdit}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium text-stone-700 bg-stone-100 hover:bg-stone-200 rounded-lg"
+              >
+                <X className="w-4 h-4" />
+                Cancelar
+              </button>
+            )}
             <button
               type="submit"
               disabled={saving}
@@ -2167,9 +2240,9 @@ export const PageEditorPanel: React.FC<PageEditorPanelProps> = ({
                                         </select>
                                       ) : (
                                         <input
-                                          type="url"
+                                          type="text"
                                           maxLength={300}
-                                          placeholder="https://exemplo.com"
+                                          placeholder="https://..., mailto:..., tel:... ou #ancora"
                                           value={sub.linkUrl || ''}
                                           onChange={(e) =>
                                             updateSubItem(idx, subIdx, {

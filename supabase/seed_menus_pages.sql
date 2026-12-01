@@ -5,7 +5,7 @@
 -- O que ele faz:
 --   1) Insere os 5 links iniciais em public.menus (cabeçalho e rodapé).
 --   2) Insere as 3 páginas básicas em public.pages (home, sobre, contato).
---   3) Não altera site_settings, admins nem contact_messages.
+--   3) Não altera site_settings nem admins.
 --   4) Usa ON CONFLICT DO NOTHING para não sobrescrever itens já editados.
 -- ============================================================================
 
@@ -151,7 +151,7 @@ values
         "type": "contact_section",
         "heading": "Vamos conversar?",
         "subheading": "Contato & Parcerias",
-        "body": "Envie uma mensagem pelo formulário abaixo para entrar em contato com a nossa equipe.",
+        "body": "Entre em contato com a nossa equipe pelos canais de atendimento para parcerias, oficinas e informações.",
         "background": "neutral",
         "accent": "orange",
         "ctaLabel": "",

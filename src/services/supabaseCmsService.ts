@@ -11,8 +11,6 @@ import {
   CardBackgroundKey,
   CmsPage,
   ColorOverrideKey,
-  ContactMessage,
-  ContactMessageStatus,
   MenuItem,
   PageBlock,
   RichTextImagePosition,
@@ -23,7 +21,7 @@ import {
   TextAlignKey,
 } from '../types/cms';
 
-type TableName = 'site_settings' | 'menus' | 'pages' | 'contact_messages' | 'admins';
+type TableName = 'site_settings' | 'menus' | 'pages' | 'admins';
 
 const VALID_BACKGROUNDS: ReadonlySet<BlockBackgroundKey> = new Set([
   'site_bg',
@@ -354,28 +352,6 @@ function mapPageRow(row: PageRow): CmsPage {
   };
 }
 
-interface ContactMessageRow {
-  id: string;
-  name: string;
-  email: string;
-  subject: string;
-  message: string;
-  status: ContactMessageStatus;
-  created_at?: string;
-}
-
-function mapContactRow(row: ContactMessageRow): ContactMessage {
-  return {
-    id: row.id,
-    name: row.name,
-    email: row.email,
-    subject: row.subject,
-    message: row.message,
-    status: row.status,
-    createdAt: row.created_at,
-  };
-}
-
 interface AdminRow {
   id: string;
   email: string;
@@ -495,21 +471,6 @@ export function subscribeAdminPagesSupabase(onData: (pages: CmsPage[]) => void):
     const { data, error } = await client.from('pages').select('*');
     if (error) throw error;
     onData(((data || []) as PageRow[]).map(mapPageRow));
-  });
-}
-
-export function subscribeContactMessagesSupabase(
-  onData: (items: ContactMessage[]) => void
-): () => void {
-  const client = getClient();
-  return subscribeTable('contact_messages', async () => {
-    const { data, error } = await client
-      .from('contact_messages')
-      .select('*')
-      .order('created_at', { ascending: false });
-
-    if (error) throw error;
-    onData(((data || []) as ContactMessageRow[]).map(mapContactRow));
   });
 }
 
@@ -694,43 +655,6 @@ export async function deleteCmsPageSupabase(id: string): Promise<void> {
   const { error } = await client.from('pages').delete().eq('id', id);
   if (error) throw new Error(error.message);
   notifyTableChanged('pages');
-}
-
-export async function submitContactMessageSupabase(input: {
-  name: string;
-  email: string;
-  subject: string;
-  message: string;
-}): Promise<void> {
-  const client = getClient();
-  const id = `msg-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
-  const { error } = await client.from('contact_messages').insert({
-    id,
-    name: clampString(input.name, BLUEPRINT_LIMITS.contactNameMax),
-    email: clampString(input.email, BLUEPRINT_LIMITS.contactEmailMax),
-    subject: clampString(input.subject, BLUEPRINT_LIMITS.contactSubjectMax),
-    message: clampString(input.message, BLUEPRINT_LIMITS.contactMessageMax),
-    status: 'new',
-  });
-  if (error) throw new Error(error.message);
-  notifyTableChanged('contact_messages');
-}
-
-export async function updateContactMessageStatusSupabase(
-  id: string,
-  status: ContactMessageStatus
-): Promise<void> {
-  const client = getClient();
-  const { error } = await client.from('contact_messages').update({ status }).eq('id', id);
-  if (error) throw new Error(error.message);
-  notifyTableChanged('contact_messages');
-}
-
-export async function deleteContactMessageSupabase(id: string): Promise<void> {
-  const client = getClient();
-  const { error } = await client.from('contact_messages').delete().eq('id', id);
-  if (error) throw new Error(error.message);
-  notifyTableChanged('contact_messages');
 }
 
 export async function addAdminUserSupabase(

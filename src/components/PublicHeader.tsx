@@ -1,6 +1,8 @@
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { ChevronDown, Menu, X } from 'lucide-react';
 import { MenuItem, SiteSettings } from '../types/cms';
+import { resolveNavigationTarget } from '../utils/navigation';
+import { useModalA11y } from '../utils/useModalA11y';
 
 interface PublicHeaderProps {
   settings: SiteSettings;
@@ -181,17 +183,17 @@ export const PublicHeader: React.FC<PublicHeaderProps> = ({
     };
   }, [openDropdownId]);
 
+  const closeMobile = useCallback(() => setMobileOpen(false), []);
+  useModalA11y(mobileOpen, closeMobile);
+
   const handleLinkClick = (item: MenuItem) => {
     setMobileOpen(false);
     setOpenDropdownId(null);
     setSelectedMenuId(item.id);
     if (item.linkType === 'external') {
-      const targetUrl = item.target.trim();
-      if (/^https?:\/\//i.test(targetUrl)) {
-        window.open(targetUrl, item.openInNewTab ? '_blank' : '_self', 'noopener,noreferrer');
-      }
+      resolveNavigationTarget(item.target, onNavigatePage, item.openInNewTab);
     } else {
-      onNavigatePage(item.target.replace(/^\//, '') || 'home');
+      onNavigatePage(item.target.replace(/^\/+|\/+$/g, '') || 'home');
     }
   };
 

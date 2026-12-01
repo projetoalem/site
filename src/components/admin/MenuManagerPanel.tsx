@@ -308,7 +308,7 @@ export const MenuManagerPanel: React.FC<MenuManagerPanelProps> = ({ menus, pages
                       ? pages.some((p) => p.slug === editing.target)
                         ? editing.target
                         : pages[0]?.slug || 'home'
-                      : /^https?:\/\//i.test(editing.target)
+                      : /^(https?:\/\/|mailto:|tel:)/i.test(editing.target)
                         ? editing.target
                         : '';
                   setEditing({ ...editing, linkType: nextType, target: nextTarget });
@@ -316,7 +316,7 @@ export const MenuManagerPanel: React.FC<MenuManagerPanelProps> = ({ menus, pages
                 className="w-full px-3 py-2 text-sm border border-stone-300 rounded-lg bg-white"
               >
                 <option value="page">Página Interna do CMS</option>
-                <option value="external">URL Externa (https://...)</option>
+                <option value="external">Link Externo (https://, mailto:, tel:)</option>
               </select>
             </div>
 
@@ -343,7 +343,7 @@ export const MenuManagerPanel: React.FC<MenuManagerPanelProps> = ({ menus, pages
                   maxLength={200}
                   value={editing.target}
                   onChange={(e) => setEditing({ ...editing, target: e.target.value })}
-                  placeholder={editing.linkType === 'page' ? 'home' : 'https://...'}
+                  placeholder={editing.linkType === 'page' ? 'home' : 'https://... ou mailto:...'}
                   className="w-full px-3 py-2 text-sm border border-stone-300 rounded-lg"
                 />
               )}

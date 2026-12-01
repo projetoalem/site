@@ -1,7 +1,9 @@
-import React, { useEffect } from 'react';
+import React from 'react';
 import { ArrowRight, ExternalLink, X } from 'lucide-react';
 import { PageBlockSubItem, SiteSettings, TextAlignKey } from '../types/cms';
 import { formatInlineRichText } from '../utils/mediaAndSanitize';
+import { isExternalHref, isHttpUrl } from '../utils/navigation';
+import { useModalA11y } from '../utils/useModalA11y';
 import { BrandImage } from './BrandArtwork';
 
 function getModalTextAlignClass(align?: TextAlignKey): string {
@@ -24,14 +26,7 @@ export const CardDetailModal: React.FC<CardDetailModalProps> = ({
   onClose,
   onNavigatePage,
 }) => {
-  useEffect(() => {
-    if (!item) return;
-    const handleKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
-    };
-    window.addEventListener('keydown', handleKey);
-    return () => window.removeEventListener('keydown', handleKey);
-  }, [item, onClose]);
+  useModalA11y(Boolean(item), onClose);
 
   if (!item) return null;
 
@@ -41,7 +36,8 @@ export const CardDetailModal: React.FC<CardDetailModalProps> = ({
   const fullAlignClass = getModalTextAlignClass(fullAlign);
   const descAlignClass = getModalTextAlignClass(item.descriptionAlign);
   const rawLink = (item.linkUrl || '').trim();
-  const isExternal = /^https?:\/\//i.test(rawLink);
+  const isExternal = isExternalHref(rawLink);
+  const opensNewTab = isHttpUrl(rawLink);
   const actionLabel = (item.linkLabel || '').trim() || 'Acessar';
 
   return (
@@ -81,6 +77,7 @@ export const CardDetailModal: React.FC<CardDetailModalProps> = ({
                 src={item.imageUrl}
                 alt={item.title}
                 hideWhenEmpty
+                loading="eager"
                 className="w-full h-full object-cover"
               />
             </div>
@@ -117,8 +114,8 @@ export const CardDetailModal: React.FC<CardDetailModalProps> = ({
               {isExternal ? (
                 <a
                   href={rawLink}
-                  target="_blank"
-                  rel="noopener noreferrer"
+                  target={opensNewTab ? '_blank' : undefined}
+                  rel={opensNewTab ? 'noopener noreferrer' : undefined}
                   className="inline-flex items-center gap-2 px-5 py-2.5 text-sm font-semibold text-white rounded-xl hover:opacity-90 transition-opacity"
                   style={{ backgroundColor: settings.primaryColor }}
                 >

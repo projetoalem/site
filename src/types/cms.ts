@@ -143,18 +143,6 @@ export interface CmsPage {
   authorId?: string;
 }
 
-export type ContactMessageStatus = 'new' | 'read' | 'archived';
-
-export interface ContactMessage {
-  id: string;
-  name: string;
-  email: string;
-  subject: string;
-  message: string;
-  status: ContactMessageStatus;
-  createdAt?: unknown;
-}
-
 export interface AdminUser {
   id: string;
   email: string;
@@ -192,10 +180,7 @@ export const BLUEPRINT_LIMITS = {
   pageTitleMax: 120,
   seoDescriptionMax: 300,
   blocksMax: 20,
-  contactNameMax: 100,
   contactEmailMax: 120,
-  contactSubjectMax: 140,
-  contactMessageMax: 2000,
 };
 
 export function sanitizeSlug(input: string, allowSlash = false): string {

@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom';
 import { ChevronLeft, ChevronRight, X } from 'lucide-react';
 import { PageBlockSubItem, SiteSettings } from '../types/cms';
 import { formatInlineRichText } from '../utils/mediaAndSanitize';
+import { useModalA11y } from '../utils/useModalA11y';
 import { BrandImage } from './BrandArtwork';
 
 interface GalleryLightboxProps {
@@ -23,6 +24,8 @@ export const GalleryLightbox: React.FC<GalleryLightboxProps> = ({
   const isOpen = activeIndex !== null && activeIndex >= 0 && activeIndex < items.length;
   const touchStartX = useRef<number | null>(null);
   const touchStartY = useRef<number | null>(null);
+
+  useModalA11y(isOpen);
 
   useEffect(() => {
     if (!isOpen || activeIndex === null) return;
@@ -125,6 +128,7 @@ export const GalleryLightbox: React.FC<GalleryLightboxProps> = ({
               alt={caption || `Foto ${activeIndex + 1}`}
               settings={settings}
               titleFallback={caption || `Foto ${activeIndex + 1}`}
+              loading="eager"
               className="max-h-[64vh] sm:max-h-[72vh] max-w-full w-auto h-auto object-contain rounded-xl shadow-2xl border border-stone-900/15 bg-stone-950/5"
             />
             {items.length > 1 && (

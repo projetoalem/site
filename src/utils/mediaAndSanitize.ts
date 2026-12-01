@@ -83,11 +83,16 @@ export function formatInlineRichText(rawText: string, preserveLineBreaks = true)
   if (!rawText) return '';
   ensurePurifyHooks();
 
-  // Transforma atalhos ***negrito+itálico***, **negrito** e *itálico* apenas fora de tags HTML (preservando URLs em href)
+  // Transforma atalhos ***negrito+itálico***, **negrito** e *itálico* e e-mails apenas fora de tags HTML (preservando URLs em href)
+  let insideAnchor = false;
   const parts = rawText.split(/(<[^>]+>)/g);
   const transformed = parts
     .map((segment, index) => {
-      if (index % 2 === 1) return segment;
+      if (index % 2 === 1) {
+        if (/^<a(\s|>)/i.test(segment)) insideAnchor = true;
+        else if (/^<\/a>/i.test(segment)) insideAnchor = false;
+        return segment;
+      }
       let next = segment
         .replace(/\*\*\*([^*\n]+?)\*\*\*/g, '<strong><em>$1</em></strong>')
         .replace(/(^|[^*])\*\*([^*\n]+?)\*\*/g, '$1<strong>$2</strong>')
@@ -97,6 +102,12 @@ export function formatInlineRichText(rawText: string, preserveLineBreaks = true)
         )
         .replace(/\*\*\*([^*\n]+?)\*\*\*/g, '<strong><em>$1</em></strong>')
         .replace(/(^|[^*])\*\*([^*\n]+?)\*\*/g, '$1<strong>$2</strong>');
+      if (!insideAnchor) {
+        next = next.replace(
+          /\b([a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,})\b/g,
+          '<a href="mailto:$1">$1</a>'
+        );
+      }
       if (preserveLineBreaks) {
         next = next.replace(/\r?\n/g, '<br />');
       }
