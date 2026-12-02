@@ -12,6 +12,26 @@ export type BlockBackgroundKey =
 
 export type CardBackgroundKey = Exclude<BlockBackgroundKey, 'site_bg'>;
 
+export type SocialPlatformKey =
+  | 'instagram'
+  | 'whatsapp'
+  | 'facebook'
+  | 'linkedin'
+  | 'youtube'
+  | 'tiktok'
+  | 'x'
+  | 'threads'
+  | 'github'
+  | 'website';
+
+export interface SocialLinkItem {
+  id: string;
+  platform: SocialPlatformKey;
+  url: string;
+  label?: string;
+  visible: boolean;
+}
+
 export interface SiteSettings {
   id: string;
   siteName: string;
@@ -34,6 +54,7 @@ export interface SiteSettings {
   contactEmail: string;
   contactPhone: string;
   locationText: string;
+  socialLinks?: SocialLinkItem[];
   footerText: string;
   ctaLabel: string;
   ctaTarget: string;
@@ -75,7 +96,9 @@ export type TextAlignKey = 'left' | 'center' | 'right' | 'justify';
 
 export type RichTextImagePosition = 'right' | 'left' | 'above' | 'middle' | 'below';
 
-export type RichTextImageSize = 'auto' | 'sm' | 'md' | 'original';
+export type RichTextImageSize = 'auto' | 'sm' | 'md' | 'lg' | 'original';
+
+export type RichTextVideoSize = 'auto' | 'sm' | 'md' | 'lg';
 
 export type ColorOverrideKey =
   | 'auto'
@@ -87,10 +110,13 @@ export type ColorOverrideKey =
   | 'white'
   | 'dark';
 
+export type CardActionStyle = 'link' | 'button';
+
 export interface PageBlockSubItem {
   title: string;
   description: string;
   descriptionAlign?: TextAlignKey;
+  category?: string;
   meta: string;
   imageUrl: string;
   fullText?: string;
@@ -110,6 +136,12 @@ export interface PageBlock {
   background?: BlockBackgroundKey;
   cardBackground?: CardBackgroundKey;
   cardTransparency?: number;
+  cardAccent?: BrandAccentKey;
+  cardActionStyle?: CardActionStyle;
+  cardTextColorKey?: ColorOverrideKey;
+  cardMetaColorKey?: ColorOverrideKey;
+  cardBarColorKey?: ColorOverrideKey;
+  cardButtonColorKey?: ColorOverrideKey;
   accent: BrandAccentKey;
   textColorKey?: ColorOverrideKey;
   kickerColorKey?: ColorOverrideKey;
@@ -122,10 +154,19 @@ export interface PageBlock {
   imageSize?: RichTextImageSize;
   imageCaption?: string;
   videoUrl?: string;
+  videoPosition?: RichTextImagePosition;
+  videoSize?: RichTextVideoSize;
+  videoCaption?: string;
   columns?: 2 | 3 | 4 | 5 | 6;
   imageFit?: 'cover' | 'contain';
   logoSize?: 'sm' | 'md' | 'lg' | 'xl';
+  hideFilters?: boolean;
   items: PageBlockSubItem[];
+}
+
+export interface SelectedCardDetail {
+  item: PageBlockSubItem;
+  block: PageBlock;
 }
 
 export type PublishStatus = 'published' | 'draft';

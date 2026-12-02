@@ -9,269 +9,37 @@ import {
   Video,
 } from 'lucide-react';
 import {
-  BlockBackgroundKey,
-  BrandAccentKey,
-  CardBackgroundKey,
   CmsPage,
-  ColorOverrideKey,
   PageBlock,
-  PageBlockSubItem,
-  resolveBlockBackgroundKey,
   RichTextImageSize,
+  RichTextVideoSize,
+  SelectedCardDetail,
   SiteSettings,
-  TextAlignKey,
 } from '../types/cms';
 import {
-  formatInlineRichText,
   parseVideoEmbedUrl,
   sanitizeCustomHtml,
+  splitRichTextLeadAndTail,
 } from '../utils/mediaAndSanitize';
 import { isExternalHref, isHttpUrl, resolveNavigationTarget } from '../utils/navigation';
+import { getVisibleSocialLinks, SocialPlatformIcon } from '../utils/socialLinks';
+import {
+  BlockTheme,
+  getBlockTheme,
+  getCardTheme,
+  getTextAlignClass,
+  isDarkHex,
+  resolveOverrideHex,
+} from '../utils/themeResolver';
 import { BrandImage } from './BrandArtwork';
 import { GalleryLightbox } from './GalleryLightbox';
+import { RichTextContent } from './RichTextContent';
 
 interface PageBlockRendererProps {
   page: CmsPage;
   settings: SiteSettings;
   onNavigatePage: (slug: string) => void;
-  onSelectCard: (item: PageBlockSubItem) => void;
-}
-
-interface BlockTheme {
-  bgKey: BlockBackgroundKey;
-  accentKey: BrandAccentKey;
-  bgHex: string;
-  isDarkBg: boolean;
-  headingClass: string;
-  bodyClass: string;
-  proseClass: string;
-  mutedClass: string;
-  headingStyle?: React.CSSProperties;
-  bodyStyle?: React.CSSProperties;
-  proseStyle?: React.CSSProperties;
-  mutedStyle?: React.CSSProperties;
-  effectiveIsDarkTextBase: boolean;
-  borderClass: string;
-  barColor: string;
-  kickerColor: string;
-  accentRaw: string;
-  cardAccentColor: string;
-  buttonBg: string;
-  buttonText: string;
-  buttonBorderClass: string;
-}
-
-function parseHexRgb(hex: string): [number, number, number] | null {
-  const clean = hex.trim().replace('#', '');
-  if (!/^[0-9a-fA-F]{6}$/.test(clean)) return null;
-  return [
-    parseInt(clean.slice(0, 2), 16),
-    parseInt(clean.slice(2, 4), 16),
-    parseInt(clean.slice(4, 6), 16),
-  ];
-}
-
-function getRelativeLuminance(hex: string): number {
-  const rgb = parseHexRgb(hex);
-  if (!rgb) return 0.2;
-  const channels = rgb.map((v) => {
-    const s = v / 255;
-    return s <= 0.03928 ? s / 12.92 : Math.pow((s + 0.055) / 1.055, 2.4);
-  });
-  return 0.2126 * channels[0] + 0.7152 * channels[1] + 0.0722 * channels[2];
-}
-
-function darkenHex(hex: string, factor = 0.56): string {
-  const rgb = parseHexRgb(hex);
-  if (!rgb) return hex;
-  const toHex = (n: number) =>
-    Math.max(0, Math.min(255, Math.round(n * factor)))
-      .toString(16)
-      .padStart(2, '0');
-  return `#${toHex(rgb[0])}${toHex(rgb[1])}${toHex(rgb[2])}`;
-}
-
-function hexToRgba(hex: string, alpha: number): string {
-  const rgb = parseHexRgb(hex);
-  if (!rgb) return hex;
-  return `rgba(${rgb[0]}, ${rgb[1]}, ${rgb[2]}, ${alpha})`;
-}
-
-function getContrastText(bgHex: string): string {
-  return getRelativeLuminance(bgHex) > 0.38 ? '#1C1917' : '#FFFFFF';
-}
-
-function getTextAlignClass(align?: TextAlignKey): string {
-  if (align === 'center') return 'text-center';
-  if (align === 'right') return 'text-right';
-  if (align === 'justify') return 'text-justify';
-  return 'text-left';
-}
-
-function resolveOverrideHex(
-  key: ColorOverrideKey | undefined,
-  settings: SiteSettings
-): string | null {
-  if (!key || key === 'auto') return null;
-  if (key === 'purple') return settings.primaryColor;
-  if (key === 'magenta') return settings.secondaryColor;
-  if (key === 'orange') return settings.accentColor;
-  if (key === 'teal') return settings.tealColor;
-  if (key === 'cream') return settings.creamColor;
-  if (key === 'white') return '#FFFFFF';
-  if (key === 'dark') return '#1C1917';
-  return null;
-}
-
-function getBlockTheme(block: PageBlock, settings: SiteSettings): BlockTheme {
-  const bgKey = resolveBlockBackgroundKey(block);
-  const accentKey: BrandAccentKey = block.accent || 'purple';
-
-  const hasSiteBgImage = Boolean(settings.siteBackgroundUrl?.trim());
-  const solidBgMap: Record<BlockBackgroundKey, string> = {
-    site_bg: '#FAF8F5',
-    white: '#FFFFFF',
-    neutral: '#FAF8F5',
-    cream: settings.creamColor,
-    purple: settings.primaryColor,
-    magenta: settings.secondaryColor,
-    orange: settings.accentColor,
-    teal: settings.tealColor,
-  };
-
-  const accentMap: Record<BrandAccentKey, string> = {
-    purple: settings.primaryColor,
-    magenta: settings.secondaryColor,
-    orange: settings.accentColor,
-    teal: settings.tealColor,
-    cream: settings.creamColor,
-  };
-
-  const solidBgHex = solidBgMap[bgKey] || '#FFFFFF';
-  const transparency = Math.max(
-    0,
-    Math.min(100, Number(settings.siteBackgroundTransparency ?? 16))
-  );
-  const alpha = Number(((100 - transparency) / 100).toFixed(2));
-  const bgHex = hasSiteBgImage
-    ? bgKey === 'site_bg'
-      ? `rgba(250, 248, 245, ${Math.min(alpha, 0.45)})`
-      : hexToRgba(solidBgHex, alpha)
-    : solidBgHex;
-  const isDarkBg = bgKey === 'site_bg' ? false : getRelativeLuminance(solidBgHex) <= 0.38;
-  const accentRaw = accentMap[accentKey] || settings.primaryColor;
-  const sameColor = (bgKey as string) === (accentKey as string);
-
-  const autoBarColor = sameColor
-    ? isDarkBg
-      ? settings.creamColor
-      : settings.primaryColor
-    : accentKey === 'cream' && !isDarkBg
-      ? settings.accentColor
-      : accentRaw;
-  const barColor = resolveOverrideHex(block.barColorKey, settings) || autoBarColor;
-
-  let autoKickerColor: string;
-  if (isDarkBg) {
-    autoKickerColor =
-      !sameColor && getRelativeLuminance(accentRaw) > 0.18 ? accentRaw : settings.creamColor;
-  } else if (accentKey === 'cream') {
-    autoKickerColor = settings.primaryColor;
-  } else if (bgKey === 'orange' && accentKey === 'orange') {
-    autoKickerColor = '#1C1917';
-  } else {
-    autoKickerColor =
-      getRelativeLuminance(accentRaw) > 0.34 ? darkenHex(accentRaw, 0.78) : accentRaw;
-  }
-  const kickerColor = resolveOverrideHex(block.kickerColorKey, settings) || autoKickerColor;
-
-  const cardAccentColor =
-    accentKey === 'cream'
-      ? settings.primaryColor
-      : getRelativeLuminance(accentRaw) > 0.38
-        ? darkenHex(accentRaw, 0.72)
-        : accentRaw;
-
-  const buttonBg = resolveOverrideHex(block.buttonColorKey, settings) || accentRaw;
-  const buttonText = getContrastText(buttonBg);
-  const buttonSameAsBg = buttonBg.toLowerCase() === solidBgHex.toLowerCase();
-  const buttonBorderClass = buttonSameAsBg
-    ? 'border border-black/25 shadow-xs'
-    : 'border border-black/15';
-
-  const overrideTextHex = resolveOverrideHex(block.textColorKey, settings);
-  const headingStyle = overrideTextHex ? { color: overrideTextHex } : undefined;
-  const bodyStyle = overrideTextHex
-    ? { color: hexToRgba(overrideTextHex, 0.92) }
-    : undefined;
-  const proseStyle = overrideTextHex
-    ? { color: hexToRgba(overrideTextHex, 0.94) }
-    : undefined;
-  const mutedStyle = overrideTextHex
-    ? { color: hexToRgba(overrideTextHex, 0.78) }
-    : undefined;
-  const effectiveIsDarkTextBase = overrideTextHex
-    ? getRelativeLuminance(overrideTextHex) > 0.38
-    : isDarkBg;
-
-  return {
-    bgKey,
-    accentKey,
-    bgHex,
-    isDarkBg,
-    headingClass: isDarkBg ? 'text-white' : 'text-stone-900',
-    bodyClass: isDarkBg ? 'text-white/90' : 'text-stone-600',
-    proseClass: isDarkBg ? 'text-white/90' : 'text-stone-700',
-    mutedClass: isDarkBg ? 'text-white/75' : 'text-stone-500',
-    headingStyle,
-    bodyStyle,
-    proseStyle,
-    mutedStyle,
-    effectiveIsDarkTextBase,
-    borderClass: isDarkBg ? 'border-black/20' : 'border-stone-900/12',
-    barColor,
-    kickerColor,
-    accentRaw,
-    cardAccentColor,
-    buttonBg,
-    buttonText,
-    buttonBorderClass,
-  };
-}
-
-function getCardTheme(block: PageBlock, settings: SiteSettings, sectionIsDark = false) {
-  const cardBgKey: CardBackgroundKey = block.cardBackground || 'white';
-  const cardBgMap: Record<CardBackgroundKey, string> = {
-    white: '#FFFFFF',
-    neutral: '#FAF8F5',
-    cream: settings.creamColor,
-    purple: settings.primaryColor,
-    magenta: settings.secondaryColor,
-    orange: settings.accentColor,
-    teal: settings.tealColor,
-  };
-  const solidBgHex = cardBgMap[cardBgKey] || '#FFFFFF';
-  const cardTransparency = Math.max(
-    0,
-    Math.min(100, Number(block.cardTransparency ?? 0))
-  );
-  const cardAlpha = Number(((100 - cardTransparency) / 100).toFixed(2));
-  const bgHex = cardTransparency > 0 ? hexToRgba(solidBgHex, cardAlpha) : solidBgHex;
-  const isDark =
-    cardTransparency >= 55 ? sectionIsDark : getRelativeLuminance(solidBgHex) <= 0.38;
-
-  return {
-    cardBgKey,
-    cardTransparency,
-    bgHex,
-    isDark,
-    surfaceClass: '',
-    borderClass: cardTransparency >= 100 ? 'border-transparent' : 'border-stone-900/15',
-    dividerClass: isDark ? 'border-black/20' : 'border-stone-900/10',
-    titleClass: isDark ? 'text-white' : 'text-stone-900',
-    bodyClass: isDark ? 'text-white/90' : 'text-stone-600',
-    metaClass: isDark ? 'text-white/75' : 'text-stone-500',
-  };
+  onSelectCard: (selection: SelectedCardDetail) => void;
 }
 
 export const PageBlockRenderer: React.FC<PageBlockRendererProps> = ({
@@ -316,7 +84,7 @@ interface SingleBlockProps {
   block: PageBlock;
   settings: SiteSettings;
   onAction: (target: string) => void;
-  onSelectCard: (item: PageBlockSubItem) => void;
+  onSelectCard: (selection: SelectedCardDetail) => void;
 }
 
 const SingleBlock: React.FC<SingleBlockProps> = ({
@@ -334,8 +102,8 @@ const SingleBlock: React.FC<SingleBlockProps> = ({
     if (block.type !== 'cards_grid') return [];
     const labels = new Set<string>();
     for (const item of block.items || []) {
-      const prefix = (item.meta || '').split('·')[0]?.trim();
-      if (prefix) labels.add(prefix);
+      const cat = (item.category || '').trim();
+      if (cat) labels.add(cat);
     }
     return Array.from(labels);
   }, [block.type, block.items]);
@@ -384,12 +152,12 @@ const SingleBlock: React.FC<SingleBlockProps> = ({
               {block.heading}
             </h1>
             {block.body && (
-              <p
+              <RichTextContent
+                text={block.body}
                 className={`text-base sm:text-lg leading-relaxed ${
                   block.bodyAlign && block.bodyAlign !== 'left' ? 'w-full' : 'max-w-2xl'
-                } [&_a]:underline [&_a]:font-medium [&_a]:underline-offset-2 ${theme.bodyClass} ${bodyAlignClass}`}
+                } ${theme.bodyClass} ${bodyAlignClass}`}
                 style={theme.bodyStyle}
-                dangerouslySetInnerHTML={{ __html: formatInlineRichText(block.body) }}
               />
             )}
             {block.ctaLabel && (
@@ -456,42 +224,20 @@ const SingleBlock: React.FC<SingleBlockProps> = ({
               {block.heading}
             </h2>
             {block.body && (
-              <p
-                className={`leading-relaxed [&_a]:underline [&_a]:font-medium [&_a]:underline-offset-2 ${theme.bodyClass} ${bodyAlignClass}`}
+              <RichTextContent
+                text={block.body}
+                className={`leading-relaxed ${theme.bodyClass} ${bodyAlignClass}`}
                 style={theme.bodyStyle}
-                dangerouslySetInnerHTML={{ __html: formatInlineRichText(block.body) }}
               />
             )}
           </div>
 
           <div className={`grid grid-cols-1 ${colClass} gap-5`}>
             {items.map((item, idx) => {
-              const palette = [
-                settings.primaryColor,
-                settings.secondaryColor,
-                settings.accentColor,
-                settings.tealColor,
-              ];
-              const rawBarColor =
-                theme.accentKey === 'cream' ? palette[idx % palette.length] : theme.accentRaw;
-              const sameCardAndAccent =
-                (cardTheme.cardBgKey as string) === (theme.accentKey as string);
-              const topColor = sameCardAndAccent
-                ? cardTheme.isDark
-                  ? settings.creamColor
-                  : settings.primaryColor
-                : cardTheme.isDark && getRelativeLuminance(rawBarColor) < 0.22
-                  ? settings.creamColor
-                  : rawBarColor;
-              const linkColor = cardTheme.isDark
-                ? getRelativeLuminance(rawBarColor) > 0.38
-                  ? rawBarColor
-                  : settings.creamColor
-                : sameCardAndAccent
-                  ? settings.primaryColor
-                  : theme.cardAccentColor;
+              const topColor = cardTheme.getBarColor(idx);
               const rawLink = (item.linkUrl || '').trim();
-              const isExternal = /^https?:\/\//i.test(rawLink);
+              const isExternal = isExternalHref(rawLink);
+              const opensNewTab = isHttpUrl(rawLink);
               const actionLabel = (item.linkLabel || '').trim() || 'Saiba mais';
               return (
                 <div
@@ -504,10 +250,16 @@ const SingleBlock: React.FC<SingleBlockProps> = ({
                       className="h-1 w-10 rounded-full"
                       style={{ backgroundColor: topColor }}
                     />
-                    <h3 className={`text-lg font-semibold ${cardTheme.titleClass}`}>{item.title}</h3>
-                    <p
-                      className={`text-sm leading-relaxed [&_a]:underline [&_a]:font-medium ${cardTheme.bodyClass} ${getTextAlignClass(item.descriptionAlign)}`}
-                      dangerouslySetInnerHTML={{ __html: formatInlineRichText(item.description) }}
+                    <h3
+                      className={`text-lg font-semibold ${cardTheme.titleClass}`}
+                      style={cardTheme.titleStyle}
+                    >
+                      {item.title}
+                    </h3>
+                    <RichTextContent
+                      text={item.description}
+                      className={`text-sm leading-relaxed ${cardTheme.bodyClass} ${getTextAlignClass(item.descriptionAlign)}`}
+                      style={cardTheme.bodyStyle}
                     />
                   </div>
                   {rawLink && (
@@ -515,10 +267,21 @@ const SingleBlock: React.FC<SingleBlockProps> = ({
                       {isExternal ? (
                         <a
                           href={rawLink}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="inline-flex items-center gap-1.5 text-xs font-semibold hover:underline underline-offset-4"
-                          style={{ color: linkColor }}
+                          target={opensNewTab ? '_blank' : undefined}
+                          rel={opensNewTab ? 'noopener noreferrer' : undefined}
+                          className={
+                            block.cardActionStyle === 'button'
+                              ? `inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold rounded-lg hover:opacity-90 transition-opacity ${cardTheme.buttonBorderClass}`
+                              : 'inline-flex items-center gap-1.5 text-xs font-semibold hover:underline underline-offset-4'
+                          }
+                          style={
+                            block.cardActionStyle === 'button'
+                              ? {
+                                  backgroundColor: cardTheme.buttonBg,
+                                  color: cardTheme.buttonText,
+                                }
+                              : { color: cardTheme.actionColor }
+                          }
                         >
                           <span>{actionLabel}</span>
                           <ExternalLink className="w-3.5 h-3.5" />
@@ -527,8 +290,19 @@ const SingleBlock: React.FC<SingleBlockProps> = ({
                         <button
                           type="button"
                           onClick={() => onAction(rawLink)}
-                          className="inline-flex items-center gap-1.5 text-xs font-semibold hover:underline underline-offset-4"
-                          style={{ color: linkColor }}
+                          className={
+                            block.cardActionStyle === 'button'
+                              ? `inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold rounded-lg hover:opacity-90 transition-opacity ${cardTheme.buttonBorderClass}`
+                              : 'inline-flex items-center gap-1.5 text-xs font-semibold hover:underline underline-offset-4'
+                          }
+                          style={
+                            block.cardActionStyle === 'button'
+                              ? {
+                                  backgroundColor: cardTheme.buttonBg,
+                                  color: cardTheme.buttonText,
+                                }
+                              : { color: cardTheme.actionColor }
+                          }
                         >
                           <span>{actionLabel}</span>
                           <ArrowRight className="w-3.5 h-3.5" />
@@ -547,7 +321,7 @@ const SingleBlock: React.FC<SingleBlockProps> = ({
                 type="button"
                 onClick={() => onAction(block.ctaUrl)}
                 className="inline-flex items-center gap-2 text-sm font-semibold hover:underline underline-offset-4"
-                style={{ color: theme.kickerColor }}
+                style={{ color: theme.inlineButtonColor }}
               >
                 <span>{block.ctaLabel}</span>
                 <ArrowRight className="w-4 h-4" />
@@ -562,19 +336,20 @@ const SingleBlock: React.FC<SingleBlockProps> = ({
   if (block.type === 'cards_grid') {
     const allItems = block.items || [];
     const cardTheme = getCardTheme(block, settings, theme.effectiveIsDarkTextBase);
-    const cardActionColor = cardTheme.isDark
-      ? getRelativeLuminance(theme.accentRaw) > 0.38
-        ? theme.accentRaw
-        : settings.creamColor
-      : (cardTheme.cardBgKey as string) === (theme.accentKey as string)
-        ? settings.primaryColor
-        : theme.cardAccentColor;
+    const activeFilter =
+      !block.hideFilters && cardFilterGroups.includes(selectedMetaFilter)
+        ? selectedMetaFilter
+        : 'all';
     const filtered =
-      selectedMetaFilter === 'all'
+      activeFilter === 'all'
         ? allItems
-        : allItems.filter(
-            (it) => (it.meta || '').split('·')[0]?.trim() === selectedMetaFilter
-          );
+        : allItems.filter((it) => (it.category || '').trim() === activeFilter);
+    const showFilters = !block.hideFilters && cardFilterGroups.length > 1;
+    const activeFilterIndicatorColor =
+      resolveOverrideHex(block.barColorKey, settings) ||
+      (theme.effectiveIsDarkTextBase && isDarkHex(theme.barColor)
+        ? settings.creamColor
+        : theme.barColor);
 
     const colClass =
       block.columns === 2
@@ -589,82 +364,74 @@ const SingleBlock: React.FC<SingleBlockProps> = ({
 
     return (
       <section className={sectionClass} style={{ backgroundColor: theme.bgHex }}>
-        <div className="max-w-5xl mx-auto px-6 py-14 sm:py-18 space-y-10">
-          <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-6">
-            <div className="max-w-2xl space-y-3">
-              <div
-                className="h-1 w-12 rounded-full"
-                style={{ backgroundColor: theme.barColor }}
-                aria-hidden="true"
+        <div className="max-w-5xl mx-auto px-6 py-14 sm:py-18 space-y-8">
+          <div className="max-w-2xl space-y-3">
+            <div
+              className="h-1 w-12 rounded-full"
+              style={{ backgroundColor: theme.barColor }}
+              aria-hidden="true"
+            />
+            {block.subheading && (
+              <p
+                className="text-xs font-semibold uppercase tracking-[0.2em]"
+                style={{ color: theme.kickerColor }}
+              >
+                {block.subheading}
+              </p>
+            )}
+            <h2
+              className={`text-2xl sm:text-3xl font-bold [text-wrap:balance] ${theme.headingClass}`}
+              style={theme.headingStyle}
+            >
+              {block.heading}
+            </h2>
+            {block.body && (
+              <RichTextContent
+                text={block.body}
+                className={`leading-relaxed ${theme.bodyClass} ${bodyAlignClass}`}
+                style={theme.bodyStyle}
               />
-              {block.subheading && (
-                <p
-                  className="text-xs font-semibold uppercase tracking-[0.2em]"
-                  style={{ color: theme.kickerColor }}
-                >
-                  {block.subheading}
-                </p>
-              )}
-              <h2
-                className={`text-2xl sm:text-3xl font-bold [text-wrap:balance] ${theme.headingClass}`}
-                style={theme.headingStyle}
-              >
-                {block.heading}
-              </h2>
-              {block.body && (
-                <p
-                  className={`leading-relaxed [&_a]:underline [&_a]:font-medium [&_a]:underline-offset-2 ${theme.bodyClass} ${bodyAlignClass}`}
-                  style={theme.bodyStyle}
-                  dangerouslySetInnerHTML={{ __html: formatInlineRichText(block.body) }}
-                />
-              )}
-            </div>
-
-            {cardFilterGroups.length > 1 && (
-              <div
-                className="flex flex-wrap items-center gap-1 p-1 bg-stone-200/80 rounded-xl self-start"
-                role="tablist"
-                aria-label="Filtrar destaques"
-              >
-                <button
-                  type="button"
-                  role="tab"
-                  aria-selected={selectedMetaFilter === 'all'}
-                  onClick={() => setSelectedMetaFilter('all')}
-                  className={`px-3 py-1.5 text-xs font-medium rounded-lg transition-colors whitespace-nowrap shrink-0 ${
-                    selectedMetaFilter === 'all'
-                      ? 'bg-white text-stone-900 shadow-xs'
-                      : 'text-stone-700 hover:text-stone-900'
-                  }`}
-                  style={
-                    selectedMetaFilter === 'all' ? { color: theme.cardAccentColor } : undefined
-                  }
-                >
-                  Todas
-                </button>
-                {cardFilterGroups.map((group) => {
-                  const active = selectedMetaFilter === group;
-                  return (
-                    <button
-                      key={group}
-                      type="button"
-                      role="tab"
-                      aria-selected={active}
-                      onClick={() => setSelectedMetaFilter(group)}
-                      className={`px-3 py-1.5 text-xs font-medium rounded-lg transition-colors whitespace-nowrap shrink-0 ${
-                        active
-                          ? 'bg-white text-stone-900 shadow-xs'
-                          : 'text-stone-700 hover:text-stone-900'
-                      }`}
-                      style={active ? { color: theme.cardAccentColor } : undefined}
-                    >
-                      {group}
-                    </button>
-                  );
-                })}
-              </div>
             )}
           </div>
+
+          {showFilters && (
+            <div
+              className={`flex flex-wrap items-center gap-x-6 gap-y-2 border-b ${
+                theme.effectiveIsDarkTextBase ? 'border-white/20' : 'border-stone-900/12'
+              }`}
+              role="tablist"
+              aria-label="Filtrar destaques por categoria"
+            >
+              {(['all', ...cardFilterGroups] as const).map((group) => {
+                const isAll = group === 'all';
+                const active = activeFilter === group;
+                return (
+                  <button
+                    key={group}
+                    type="button"
+                    role="tab"
+                    aria-selected={active}
+                    onClick={() => setSelectedMetaFilter(group)}
+                    className={`relative -mb-px pb-2.5 text-xs sm:text-sm font-semibold tracking-wide transition-opacity whitespace-nowrap shrink-0 border-b-2 ${
+                      active
+                        ? theme.headingClass
+                        : `${theme.mutedClass} border-transparent opacity-80 hover:opacity-100`
+                    }`}
+                    style={
+                      active
+                        ? {
+                            ...(theme.headingStyle || {}),
+                            borderBottomColor: activeFilterIndicatorColor,
+                          }
+                        : theme.mutedStyle
+                    }
+                  >
+                    {isAll ? 'Todas' : group}
+                  </button>
+                );
+              })}
+            </div>
+          )}
 
           {filtered.length === 0 ? (
             <div className="bg-white border border-stone-200 rounded-xl p-10 text-center text-stone-500 text-sm">
@@ -693,7 +460,7 @@ const SingleBlock: React.FC<SingleBlockProps> = ({
                       if (rawLink && !hasFullText) {
                         onAction(rawLink);
                       } else {
-                        onSelectCard(item);
+                        onSelectCard({ item, block });
                       }
                     }}
                     className={`group border ${cardTheme.surfaceClass} ${cardTheme.borderClass} rounded-xl overflow-hidden transition-colors flex flex-col ${
@@ -717,42 +484,75 @@ const SingleBlock: React.FC<SingleBlockProps> = ({
                     )}
                     <div className="p-6 flex-1 flex flex-col justify-between space-y-4">
                       <div className="space-y-2.5">
-                        {item.meta && (
-                          <p className={`text-xs font-medium ${cardTheme.metaClass}`}>{item.meta}</p>
+                        {(item.category || item.meta) && (
+                          <p
+                            className={`text-xs font-medium ${cardTheme.metaClass}`}
+                            style={cardTheme.metaStyle}
+                          >
+                            {item.category && item.meta
+                              ? `${item.category} · ${item.meta}`
+                              : item.category || item.meta}
+                          </p>
                         )}
                         <h3
-                          className={`text-lg font-semibold leading-snug ${cardTheme.titleClass} ${
-                            isInteractive ? 'group-hover:underline underline-offset-4' : ''
-                          }`}
+                          className={`text-lg font-semibold leading-snug ${cardTheme.titleClass}`}
+                          style={cardTheme.titleStyle}
                         >
                           {item.title}
                         </h3>
-                        <p
-                          className={`text-sm leading-relaxed line-clamp-3 [&_a]:underline [&_a]:font-medium ${cardTheme.bodyClass} ${getTextAlignClass(item.descriptionAlign)}`}
-                          dangerouslySetInnerHTML={{ __html: formatInlineRichText(item.description) }}
+                        <RichTextContent
+                          text={item.description}
+                          className={`text-sm leading-relaxed line-clamp-3 ${cardTheme.bodyClass} ${getTextAlignClass(item.descriptionAlign)}`}
+                          style={cardTheme.bodyStyle}
                         />
                       </div>
                       {isInteractive && (
-                        <div className={`pt-3 border-t ${cardTheme.dividerClass} flex items-center justify-end text-xs`}>
+                        <div
+                          className={`pt-3 border-t ${cardTheme.dividerClass} flex items-center ${
+                            block.cardActionStyle === 'button' ? 'justify-start' : 'justify-end'
+                          } text-xs`}
+                        >
                           {rawLink && !hasFullText && isExternal ? (
                             <a
                               href={rawLink}
                               target={opensNewTab ? '_blank' : undefined}
                               rel={opensNewTab ? 'noopener noreferrer' : undefined}
                               onClick={(e) => e.stopPropagation()}
-                              className="font-semibold inline-flex items-center gap-1.5 hover:underline underline-offset-4"
-                              style={{ color: cardActionColor }}
+                              className={
+                                block.cardActionStyle === 'button'
+                                  ? `font-semibold inline-flex items-center gap-1.5 px-4 py-2 rounded-lg hover:opacity-90 transition-opacity ${cardTheme.buttonBorderClass}`
+                                  : 'font-semibold inline-flex items-center gap-1.5 hover:underline underline-offset-4'
+                              }
+                              style={
+                                block.cardActionStyle === 'button'
+                                  ? {
+                                      backgroundColor: cardTheme.buttonBg,
+                                      color: cardTheme.buttonText,
+                                    }
+                                  : { color: cardTheme.actionColor }
+                              }
                             >
                               <span>{actionLabel}</span>
-                              <ExternalLink className="w-3.5 h-3.5" />
+                              <ExternalLink className="w-3.5 h-3.5 group-hover:translate-x-0.5 transition-transform" />
                             </a>
                           ) : (
                             <span
-                              className="font-semibold inline-flex items-center gap-1.5"
-                              style={{ color: cardActionColor }}
+                              className={
+                                block.cardActionStyle === 'button'
+                                  ? `font-semibold inline-flex items-center gap-1.5 px-4 py-2 rounded-lg transition-opacity ${cardTheme.buttonBorderClass}`
+                                  : 'font-semibold inline-flex items-center gap-1.5'
+                              }
+                              style={
+                                block.cardActionStyle === 'button'
+                                  ? {
+                                      backgroundColor: cardTheme.buttonBg,
+                                      color: cardTheme.buttonText,
+                                    }
+                                  : { color: cardTheme.actionColor }
+                              }
                             >
                               <span>{actionLabel}</span>
-                              <ArrowRight className="w-3.5 h-3.5" />
+                              <ArrowRight className="w-3.5 h-3.5 group-hover:translate-x-0.5 transition-transform" />
                             </span>
                           )}
                         </div>
@@ -770,7 +570,7 @@ const SingleBlock: React.FC<SingleBlockProps> = ({
                 type="button"
                 onClick={() => onAction(block.ctaUrl)}
                 className="inline-flex items-center gap-2 text-sm font-semibold hover:underline underline-offset-4"
-                style={{ color: theme.kickerColor }}
+                style={{ color: theme.inlineButtonColor }}
               >
                 <span>{block.ctaLabel}</span>
                 <ArrowRight className="w-4 h-4" />
@@ -783,40 +583,113 @@ const SingleBlock: React.FC<SingleBlockProps> = ({
   }
 
   if (block.type === 'rich_text') {
-    const paragraphs = (block.body || '').split(/\n+/).filter(Boolean);
+    const rawBody = (block.body || '').trim();
     const sectionImage = (block.imageUrl || '').trim();
     const imagePosition = block.imagePosition || 'right';
-    const isSideBySide =
-      Boolean(sectionImage) && (imagePosition === 'right' || imagePosition === 'left');
-    const isStacked = Boolean(sectionImage) && !isSideBySide;
-    const proseWidthClass =
-      block.bodyAlign && block.bodyAlign !== 'left'
-        ? 'w-full'
-        : isStacked
-          ? 'max-w-none'
-          : 'max-w-prose';
-    const splitIndex = paragraphs.length > 1 ? 1 : paragraphs.length;
-    const leadParagraphs =
-      imagePosition === 'middle' ? paragraphs.slice(0, splitIndex) : paragraphs;
-    const tailParagraphs =
-      imagePosition === 'middle' ? paragraphs.slice(splitIndex) : [];
+    const imageSize = block.imageSize || 'auto';
+    const parsedVideo = block.videoUrl ? parseVideoEmbedUrl(block.videoUrl) : null;
+    const videoPosition = block.videoPosition || 'right';
+    const videoSize = block.videoSize || 'auto';
 
-    const renderSectionImage = (variant: 'side' | 'wide') => {
-      if (!sectionImage) return null;
-      return (
+    type MediaSlot = 'left' | 'right' | 'above' | 'middle' | 'below';
+    const slots: Record<MediaSlot, React.ReactNode[]> = {
+      left: [],
+      right: [],
+      above: [],
+      middle: [],
+      below: [],
+    };
+
+    if (sectionImage) {
+      const variant =
+        imagePosition === 'left' || imagePosition === 'right' ? 'side' : 'wide';
+      slots[imagePosition].push(
         <HeroImageDisplay
+          key="rich-text-image"
           src={sectionImage}
           alt={block.imageCaption || block.heading || settings.siteName}
           caption={block.imageCaption}
           variant={variant}
-          imageSize={block.imageSize || 'auto'}
+          imageSize={imageSize}
+          wrapInGridCol={false}
           onOpenImage={() => setLightboxIndex(0)}
-          orderClass={imagePosition === 'left' ? 'lg:order-1' : undefined}
           mutedClass={theme.mutedClass}
           mutedStyle={theme.mutedStyle}
         />
       );
-    };
+    }
+
+    if (parsedVideo) {
+      const variant =
+        videoPosition === 'left' || videoPosition === 'right' ? 'side' : 'wide';
+      slots[videoPosition].push(
+        <RichTextVideoDisplay
+          key="rich-text-video"
+          embedUrl={parsedVideo.embedUrl}
+          title={block.videoCaption || block.heading || 'Vídeo incorporado'}
+          caption={block.videoCaption}
+          variant={variant}
+          videoSize={videoSize}
+          mutedClass={theme.mutedClass}
+          mutedStyle={theme.mutedStyle}
+        />
+      );
+    }
+
+    const hasLeft = slots.left.length > 0;
+    const hasRight = slots.right.length > 0;
+    const isSideBySide = hasLeft || hasRight;
+
+    const isLargeImageSide =
+      Boolean(sectionImage) && (imageSize === 'lg' || imageSize === 'original');
+    const isLargeVideoSide = Boolean(parsedVideo) && videoSize === 'lg';
+    const leftIsLarge =
+      (isLargeImageSide && imagePosition === 'left') ||
+      (isLargeVideoSide && videoPosition === 'left');
+    const rightIsLarge =
+      (isLargeImageSide && imagePosition === 'right') ||
+      (isLargeVideoSide && videoPosition === 'right');
+
+    let leftColSpan = 'lg:col-span-5';
+    let textColSpan = isSideBySide ? 'lg:col-span-7' : 'max-w-3xl';
+    let rightColSpan = 'lg:col-span-5';
+
+    if (hasLeft && hasRight) {
+      if (leftIsLarge && rightIsLarge) {
+        leftColSpan = 'lg:col-span-4';
+        textColSpan = 'lg:col-span-4';
+        rightColSpan = 'lg:col-span-4';
+      } else if (leftIsLarge) {
+        leftColSpan = 'lg:col-span-4';
+        textColSpan = 'lg:col-span-5';
+        rightColSpan = 'lg:col-span-3';
+      } else if (rightIsLarge) {
+        leftColSpan = 'lg:col-span-3';
+        textColSpan = 'lg:col-span-5';
+        rightColSpan = 'lg:col-span-4';
+      } else {
+        leftColSpan = 'lg:col-span-3';
+        textColSpan = 'lg:col-span-6';
+        rightColSpan = 'lg:col-span-3';
+      }
+    } else if (hasLeft) {
+      leftColSpan = leftIsLarge ? 'lg:col-span-7' : 'lg:col-span-5';
+      textColSpan = leftIsLarge ? 'lg:col-span-5' : 'lg:col-span-7';
+    } else if (hasRight) {
+      textColSpan = rightIsLarge ? 'lg:col-span-5' : 'lg:col-span-7';
+      rightColSpan = rightIsLarge ? 'lg:col-span-7' : 'lg:col-span-5';
+    }
+
+    const proseWidthClass =
+      block.bodyAlign && block.bodyAlign !== 'left'
+        ? 'w-full'
+        : !isSideBySide
+          ? 'max-w-none'
+          : 'max-w-prose';
+    const splitBody =
+      slots.middle.length > 0
+        ? splitRichTextLeadAndTail(rawBody)
+        : { lead: rawBody, tail: '' };
 
     return (
       <section className={sectionClass} style={{ backgroundColor: theme.bgHex }}>
@@ -826,11 +699,7 @@ const SingleBlock: React.FC<SingleBlockProps> = ({
           }`}
         >
           <div
-            className={`${
-              isSideBySide
-                ? `lg:col-span-7 ${imagePosition === 'left' ? 'lg:order-2' : ''}`
-                : 'max-w-3xl'
-            } space-y-6`}
+            className={`${textColSpan} ${hasLeft ? 'lg:order-2' : ''} space-y-6`}
           >
             <div
               className="h-1 w-12 rounded-full"
@@ -852,34 +721,34 @@ const SingleBlock: React.FC<SingleBlockProps> = ({
               {block.heading}
             </h2>
 
-            {isStacked && imagePosition === 'above' && renderSectionImage('wide')}
+            {slots.above.length > 0 && (
+              <div className="space-y-6">{slots.above}</div>
+            )}
 
-            {paragraphs.length > 0 && (
+            {rawBody && (
               <div
-                className={`border-t ${theme.borderClass} pt-6 space-y-4 ${proseWidthClass} leading-[1.8] [&_a]:underline [&_a]:font-medium [&_a]:underline-offset-2 ${theme.proseClass} ${bodyAlignClass}`}
+                className={`border-t ${theme.borderClass} pt-6 space-y-4 ${proseWidthClass} leading-[1.8] ${theme.proseClass} ${bodyAlignClass}`}
                 style={theme.proseStyle}
               >
-                {leadParagraphs.map((p, idx) => (
-                  <p
-                    key={idx}
-                    dangerouslySetInnerHTML={{ __html: formatInlineRichText(p, false) }}
-                  />
-                ))}
+                <RichTextContent text={splitBody.lead} paragraphPerLine />
 
-                {isStacked && imagePosition === 'middle' && (
-                  <div className="py-3">{renderSectionImage('wide')}</div>
+                {slots.middle.length > 0 && (
+                  <div className="py-3 space-y-6">{slots.middle}</div>
                 )}
 
-                {tailParagraphs.map((p, idx) => (
-                  <p
-                    key={`tail-${idx}`}
-                    dangerouslySetInnerHTML={{ __html: formatInlineRichText(p, false) }}
-                  />
-                ))}
+                {splitBody.tail && (
+                  <RichTextContent text={splitBody.tail} paragraphPerLine />
+                )}
               </div>
             )}
 
-            {isStacked && imagePosition === 'below' && renderSectionImage('wide')}
+            {!rawBody && slots.middle.length > 0 && (
+              <div className="py-3 space-y-6">{slots.middle}</div>
+            )}
+
+            {slots.below.length > 0 && (
+              <div className="space-y-6">{slots.below}</div>
+            )}
 
             {block.ctaLabel && (
               <div className="pt-2">
@@ -896,7 +765,21 @@ const SingleBlock: React.FC<SingleBlockProps> = ({
             )}
           </div>
 
-          {isSideBySide && renderSectionImage('side')}
+          {hasLeft && (
+            <div className={`${leftColSpan} lg:order-1 flex flex-col items-center justify-center space-y-6 w-full`}>
+              {slots.left}
+            </div>
+          )}
+
+          {hasRight && (
+            <div
+              className={`${rightColSpan} ${
+                hasLeft ? 'lg:order-3' : 'lg:order-2'
+              } flex flex-col items-center justify-center space-y-6 w-full`}
+            >
+              {slots.right}
+            </div>
+          )}
         </div>
 
         {sectionImage && (
@@ -956,10 +839,10 @@ const SingleBlock: React.FC<SingleBlockProps> = ({
               {block.heading}
             </h2>
             {block.body && (
-              <p
-                className={`leading-relaxed [&_a]:underline [&_a]:font-medium [&_a]:underline-offset-2 ${theme.bodyClass} ${bodyAlignClass}`}
+              <RichTextContent
+                text={block.body}
+                className={`leading-relaxed ${theme.bodyClass} ${bodyAlignClass}`}
                 style={theme.bodyStyle}
-                dangerouslySetInnerHTML={{ __html: formatInlineRichText(block.body) }}
               />
             )}
           </div>
@@ -1071,10 +954,10 @@ const SingleBlock: React.FC<SingleBlockProps> = ({
                 </h2>
               )}
               {block.body && (
-                <p
-                  className={`leading-relaxed [&_a]:underline [&_a]:font-medium [&_a]:underline-offset-2 ${theme.bodyClass} ${bodyAlignClass}`}
+                <RichTextContent
+                  text={block.body}
+                  className={`leading-relaxed ${theme.bodyClass} ${bodyAlignClass}`}
                   style={theme.bodyStyle}
-                  dangerouslySetInnerHTML={{ __html: formatInlineRichText(block.body) }}
                 />
               )}
             </div>
@@ -1186,7 +1069,7 @@ const SingleBlock: React.FC<SingleBlockProps> = ({
                 type="button"
                 onClick={() => onAction(block.ctaUrl)}
                 className="inline-flex items-center gap-2 text-sm font-semibold hover:underline underline-offset-4"
-                style={{ color: theme.kickerColor }}
+                style={{ color: theme.inlineButtonColor }}
               >
                 <span>{block.ctaLabel}</span>
                 <ArrowRight className="w-4 h-4" />
@@ -1231,10 +1114,10 @@ const SingleBlock: React.FC<SingleBlockProps> = ({
               {block.heading}
             </h2>
             {block.body && (
-              <p
-                className={`leading-relaxed [&_a]:underline [&_a]:font-medium [&_a]:underline-offset-2 ${theme.bodyClass} ${bodyAlignClass}`}
+              <RichTextContent
+                text={block.body}
+                className={`leading-relaxed ${theme.bodyClass} ${bodyAlignClass}`}
                 style={theme.bodyStyle}
-                dangerouslySetInnerHTML={{ __html: formatInlineRichText(block.body) }}
               />
             )}
           </div>
@@ -1284,9 +1167,9 @@ const SingleBlock: React.FC<SingleBlockProps> = ({
                         <h3 className="text-base font-semibold text-stone-900">{item.title}</h3>
                       )}
                       {item.description && (
-                        <p
-                          className={`text-sm text-stone-600 leading-relaxed [&_a]:underline [&_a]:font-medium ${getTextAlignClass(item.descriptionAlign)}`}
-                          dangerouslySetInnerHTML={{ __html: formatInlineRichText(item.description) }}
+                        <RichTextContent
+                          text={item.description}
+                          className={`text-sm text-stone-600 leading-relaxed ${getTextAlignClass(item.descriptionAlign)}`}
                         />
                       )}
                     </div>
@@ -1380,10 +1263,10 @@ const SingleBlock: React.FC<SingleBlockProps> = ({
               {block.heading}
             </h2>
             {block.body && (
-              <p
-                className={`leading-relaxed [&_a]:underline [&_a]:font-medium [&_a]:underline-offset-2 ${theme.bodyClass} ${bodyAlignClass}`}
+              <RichTextContent
+                text={block.body}
+                className={`leading-relaxed ${theme.bodyClass} ${bodyAlignClass}`}
                 style={theme.bodyStyle}
-                dangerouslySetInnerHTML={{ __html: formatInlineRichText(block.body) }}
               />
             )}
             {block.ctaLabel && (
@@ -1423,6 +1306,7 @@ const HeroImageDisplay: React.FC<{
   imageSize?: RichTextImageSize;
   onOpenImage?: () => void;
   orderClass?: string;
+  wrapInGridCol?: boolean;
   mutedClass?: string;
   mutedStyle?: React.CSSProperties;
   loading?: 'lazy' | 'eager';
@@ -1434,6 +1318,7 @@ const HeroImageDisplay: React.FC<{
   imageSize = 'auto',
   onOpenImage,
   orderClass = '',
+  wrapInGridCol = true,
   mutedClass = 'text-stone-500',
   mutedStyle,
   loading = 'lazy',
@@ -1454,16 +1339,20 @@ const HeroImageDisplay: React.FC<{
         ? 'w-auto max-w-xs sm:max-w-sm max-h-[260px]'
         : imageSize === 'md'
           ? 'w-auto max-w-full sm:max-w-lg max-h-[380px]'
-          : imageSize === 'original'
-            ? 'w-auto h-auto max-w-full'
-            : 'w-auto max-w-full max-h-[520px]'
+          : imageSize === 'lg'
+            ? 'w-auto max-w-full sm:max-w-3xl max-h-[640px]'
+            : imageSize === 'original'
+              ? 'w-auto h-auto max-w-full'
+              : 'w-auto max-w-full max-h-[520px]'
       : imageSize === 'sm'
         ? 'w-auto max-w-[240px] max-h-[220px]'
         : imageSize === 'md'
-          ? 'w-auto max-w-full max-h-[340px]'
-          : imageSize === 'original'
-            ? 'w-auto h-auto max-w-full'
-            : 'w-full h-auto max-h-[440px]';
+          ? 'w-auto max-w-full sm:max-w-sm max-h-[340px]'
+          : imageSize === 'lg'
+            ? 'w-full h-auto max-h-[600px]'
+            : imageSize === 'original'
+              ? 'w-auto h-auto max-w-full'
+              : 'w-full h-auto max-h-[440px]';
 
   const imgElement = (
     <img
@@ -1498,7 +1387,7 @@ const HeroImageDisplay: React.FC<{
     imgElement
   );
 
-  if (variant === 'wide') {
+  if (variant === 'wide' || !wrapInGridCol) {
     return (
       <figure className="w-full flex flex-col items-center space-y-2">
         {imageWrapper}
@@ -1529,6 +1418,64 @@ const HeroImageDisplay: React.FC<{
   );
 };
 
+const RichTextVideoDisplay: React.FC<{
+  embedUrl: string;
+  title: string;
+  caption?: string;
+  variant?: 'side' | 'wide';
+  videoSize?: RichTextVideoSize;
+  mutedClass?: string;
+  mutedStyle?: React.CSSProperties;
+}> = ({
+  embedUrl,
+  title,
+  caption,
+  variant = 'side',
+  videoSize = 'auto',
+  mutedClass = 'text-stone-500',
+  mutedStyle,
+}) => {
+  const cleanCaption = (caption || '').trim();
+  const widthClass =
+    variant === 'wide'
+      ? videoSize === 'sm'
+        ? 'w-full max-w-xs sm:max-w-sm'
+        : videoSize === 'md'
+          ? 'w-full max-w-full sm:max-w-lg'
+          : videoSize === 'lg'
+            ? 'w-full max-w-4xl'
+            : 'w-full max-w-2xl'
+      : videoSize === 'sm'
+        ? 'w-full max-w-[260px]'
+        : videoSize === 'md'
+          ? 'w-full max-w-sm'
+          : 'w-full';
+
+  return (
+    <figure className="w-full flex flex-col items-center space-y-2">
+      <div className={`${widthClass} rounded-2xl overflow-hidden bg-stone-950 shadow-sm aspect-video`}>
+        <iframe
+          src={embedUrl}
+          title={title}
+          className="w-full h-full border-0"
+          allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+          allowFullScreen
+          loading="lazy"
+          referrerPolicy="strict-origin-when-cross-origin"
+        />
+      </div>
+      {cleanCaption && (
+        <figcaption
+          className={`text-xs text-center leading-relaxed ${mutedClass}`}
+          style={mutedStyle}
+        >
+          {cleanCaption}
+        </figcaption>
+      )}
+    </figure>
+  );
+};
+
 const ContactBlock: React.FC<{
   block: PageBlock;
   settings: SiteSettings;
@@ -1536,8 +1483,12 @@ const ContactBlock: React.FC<{
 }> = ({ block, settings, theme }) => {
   const contactSectionClass = 'border-b border-stone-900/12';
   const bodyAlignClass = getTextAlignClass(block.bodyAlign);
+  const visibleSocialLinks = getVisibleSocialLinks(settings.socialLinks);
   const hasContactChannels = Boolean(
-    settings.contactEmail || settings.contactPhone || settings.locationText
+    settings.contactEmail ||
+      settings.contactPhone ||
+      settings.locationText ||
+      visibleSocialLinks.length > 0
   );
   const cleanTelHref = settings.contactPhone
     ? `tel:${settings.contactPhone.replace(/[^\d+]/g, '')}`
@@ -1576,10 +1527,10 @@ const ContactBlock: React.FC<{
             {block.heading}
           </h2>
           {block.body && (
-            <p
-              className={`leading-relaxed [&_a]:underline [&_a]:font-medium [&_a]:underline-offset-2 ${theme.bodyClass} ${bodyAlignClass}`}
+            <RichTextContent
+              text={block.body}
+              className={`leading-relaxed ${theme.bodyClass} ${bodyAlignClass}`}
               style={theme.bodyStyle}
-              dangerouslySetInnerHTML={{ __html: formatInlineRichText(block.body) }}
             />
           )}
         </div>
@@ -1651,6 +1602,42 @@ const ContactBlock: React.FC<{
                   <p className={`text-sm ${theme.proseClass}`} style={theme.proseStyle}>
                     {settings.locationText}
                   </p>
+                </div>
+              </div>
+            )}
+
+            {visibleSocialLinks.length > 0 && (
+              <div
+                className={`space-y-2.5 ${
+                  settings.contactEmail || settings.contactPhone || settings.locationText
+                    ? `border-t ${theme.borderClass} pt-5`
+                    : ''
+                }`}
+              >
+                <p
+                  className={`text-[11px] font-semibold uppercase tracking-[0.14em] ${theme.mutedClass}`}
+                  style={theme.mutedStyle}
+                >
+                  Redes Sociais
+                </p>
+                <div className="flex flex-wrap items-center gap-x-5 gap-y-2.5">
+                  {visibleSocialLinks.map((social) => (
+                    <a
+                      key={social.id}
+                      href={social.safeUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className={`inline-flex items-center gap-2 text-sm font-medium underline-offset-2 hover:underline transition-opacity hover:opacity-85 ${theme.headingClass}`}
+                      style={theme.headingStyle}
+                    >
+                      <SocialPlatformIcon
+                        platform={social.platform}
+                        className="w-4 h-4 shrink-0"
+                        style={{ color: theme.kickerColor }}
+                      />
+                      <span>{social.displayText}</span>
+                    </a>
+                  ))}
                 </div>
               </div>
             )}

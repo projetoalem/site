@@ -27,6 +27,7 @@ create table if not exists public.site_settings (
   contact_email text not null default '' check (char_length(contact_email) <= 120),
   contact_phone text not null default '' check (char_length(contact_phone) <= 40),
   location_text text not null default '' check (char_length(location_text) <= 160),
+  social_links jsonb not null default '[]'::jsonb check (jsonb_typeof(social_links) = 'array' and jsonb_array_length(social_links) <= 20),
   footer_text text not null default '' check (char_length(footer_text) <= 240),
   cta_label text not null default 'Participar' check (char_length(cta_label) between 1 and 40),
   cta_target text not null default 'contato' check (char_length(cta_target) between 1 and 120),
@@ -57,6 +58,12 @@ alter table public.site_settings
 alter table public.site_settings drop constraint if exists site_settings_site_background_transparency_check;
 alter table public.site_settings
   add constraint site_settings_site_background_transparency_check check (site_background_transparency between 0 and 100);
+
+alter table public.site_settings
+  add column if not exists social_links jsonb not null default '[]'::jsonb;
+alter table public.site_settings drop constraint if exists site_settings_social_links_check;
+alter table public.site_settings
+  add constraint site_settings_social_links_check check (jsonb_typeof(social_links) = 'array' and jsonb_array_length(social_links) <= 20);
 
 create table if not exists public.menus (
   id text primary key check (id ~ '^[a-zA-Z0-9_-]{1,128}$'),

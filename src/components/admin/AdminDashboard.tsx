@@ -438,20 +438,30 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   return (
     <div className="min-h-screen bg-[#F5F4F1] flex flex-col lg:flex-row">
       <aside className="lg:w-64 bg-white border-b lg:border-b-0 lg:border-r border-stone-200 flex flex-col shrink-0">
-        <div className="p-5 border-b border-stone-200 flex items-center justify-between lg:block">
-          <div>
-            <p className="font-brush text-2xl font-bold" style={{ color: settings.primaryColor }}>
+        <div className="p-5 border-b border-stone-200 flex items-center justify-between gap-2 lg:block">
+          <div className="min-w-0">
+            <p className="font-brush text-2xl font-bold truncate" style={{ color: settings.primaryColor }}>
               {settings.siteName}
             </p>
             <p className="text-xs text-stone-500">Gestor de Conteúdo (CMS)</p>
           </div>
-          <button
-            type="button"
-            onClick={() => guardUnsaved(onBackToSite, 'voltar ao site público')}
-            className="lg:hidden inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium border border-stone-200 rounded-lg"
-          >
-            <ArrowLeft className="w-3.5 h-3.5" /> Site
-          </button>
+          <div className="flex items-center gap-1.5 lg:hidden shrink-0">
+            <button
+              type="button"
+              onClick={() => guardUnsaved(onBackToSite, 'voltar ao site público')}
+              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium border border-stone-200 rounded-lg hover:bg-stone-50"
+            >
+              <ArrowLeft className="w-3.5 h-3.5" /> Site
+            </button>
+            <button
+              type="button"
+              onClick={() => guardUnsaved(() => void signOutCms(), 'sair do painel')}
+              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium text-rose-700 border border-rose-200 rounded-lg hover:bg-rose-50"
+              aria-label="Sair do painel"
+            >
+              <LogOut className="w-3.5 h-3.5" /> Sair
+            </button>
+          </div>
         </div>
 
         <nav className="p-3 flex lg:flex-col gap-1 overflow-x-auto" aria-label="Menu do CMS">
@@ -497,7 +507,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
           </div>
           <button
             type="button"
-            onClick={() => void signOutCms()}
+            onClick={() => guardUnsaved(() => void signOutCms(), 'sair do painel')}
             className="w-full inline-flex items-center justify-center gap-2 px-3 py-2 text-xs font-medium text-stone-700 border border-stone-200 rounded-lg hover:bg-stone-50"
           >
             <LogOut className="w-3.5 h-3.5" />

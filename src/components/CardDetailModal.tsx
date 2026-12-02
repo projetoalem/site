@@ -1,10 +1,11 @@
 import React from 'react';
 import { ArrowRight, ExternalLink, X } from 'lucide-react';
-import { PageBlockSubItem, SiteSettings, TextAlignKey } from '../types/cms';
-import { formatInlineRichText } from '../utils/mediaAndSanitize';
+import { SelectedCardDetail, SiteSettings, TextAlignKey } from '../types/cms';
 import { isExternalHref, isHttpUrl } from '../utils/navigation';
+import { getCardModalTheme } from '../utils/themeResolver';
 import { useModalA11y } from '../utils/useModalA11y';
 import { BrandImage } from './BrandArtwork';
+import { RichTextContent } from './RichTextContent';
 
 function getModalTextAlignClass(align?: TextAlignKey): string {
   if (align === 'center') return 'text-center';
@@ -14,24 +15,26 @@ function getModalTextAlignClass(align?: TextAlignKey): string {
 }
 
 interface CardDetailModalProps {
-  item: PageBlockSubItem | null;
+  selection: SelectedCardDetail | null;
   settings: SiteSettings;
   onClose: () => void;
   onNavigatePage?: (slug: string) => void;
 }
 
 export const CardDetailModal: React.FC<CardDetailModalProps> = ({
-  item,
+  selection,
   settings,
   onClose,
   onNavigatePage,
 }) => {
-  useModalA11y(Boolean(item), onClose);
+  useModalA11y(Boolean(selection), onClose);
 
-  if (!item) return null;
+  if (!selection) return null;
+
+  const { item, block } = selection;
+  const modalTheme = getCardModalTheme(block, settings);
 
   const text = item.fullText || item.description;
-  const paragraphs = text.split(/\n+/).filter(Boolean);
   const fullAlign = item.fullText ? item.fullTextAlign : item.descriptionAlign;
   const fullAlignClass = getModalTextAlignClass(fullAlign);
   const descAlignClass = getModalTextAlignClass(item.descriptionAlign);
@@ -49,21 +52,29 @@ export const CardDetailModal: React.FC<CardDetailModalProps> = ({
       aria-labelledby="card-modal-title"
     >
       <article
-        className="bg-white border border-stone-200 rounded-2xl max-w-2xl w-full max-h-[90vh] overflow-y-auto shadow-2xl"
+        className={`border ${modalTheme.borderClass} backdrop-blur-md rounded-2xl max-w-2xl w-full max-h-[90vh] overflow-y-auto shadow-2xl`}
+        style={{ backgroundColor: modalTheme.bgHex }}
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="sticky top-0 z-10 bg-white/95 backdrop-blur-xs border-b border-stone-100 px-6 py-4 flex items-center justify-between gap-4">
-          <div className="text-xs text-stone-500 truncate">
-            {item.meta ? (
-              <span className="font-semibold text-stone-800">{item.meta}</span>
+        <div
+          className={`sticky top-0 z-10 backdrop-blur-md border-b ${modalTheme.dividerClass} px-6 py-4 flex items-center justify-between gap-4`}
+          style={{ backgroundColor: modalTheme.headerBgHex }}
+        >
+          <div className="text-xs truncate">
+            {item.category || item.meta ? (
+              <span className="font-semibold" style={modalTheme.metaStyle}>
+                {item.category && item.meta
+                  ? `${item.category} · ${item.meta}`
+                  : item.category || item.meta}
+              </span>
             ) : (
-              <span>{settings.siteName}</span>
+              <span style={modalTheme.metaStyle}>{settings.siteName}</span>
             )}
           </div>
           <button
             type="button"
             onClick={onClose}
-            className="p-2 rounded-lg border border-stone-200 text-stone-600 hover:bg-stone-50 hover:text-stone-900 shrink-0"
+            className={`p-2 rounded-lg border transition-colors shrink-0 ${modalTheme.closeBtnClass}`}
             aria-label="Fechar leitura"
           >
             <X className="w-4 h-4" />
@@ -72,7 +83,7 @@ export const CardDetailModal: React.FC<CardDetailModalProps> = ({
 
         <div className="p-6 sm:p-10 space-y-6">
           {item.imageUrl?.trim() && (
-            <div className="aspect-video w-full rounded-xl overflow-hidden border border-stone-200 bg-stone-50">
+            <div className={`aspect-video w-full rounded-xl overflow-hidden border ${modalTheme.dividerClass} bg-stone-950/5`}>
               <BrandImage
                 src={item.imageUrl}
                 alt={item.title}
@@ -83,41 +94,42 @@ export const CardDetailModal: React.FC<CardDetailModalProps> = ({
             </div>
           )}
 
-          <header className="space-y-3 border-b border-stone-200 pb-6">
+          <header className={`space-y-3 border-b ${modalTheme.dividerClass} pb-6`}>
             <h2
               id="card-modal-title"
-              className="text-2xl sm:text-3xl font-bold text-stone-900 leading-tight [text-wrap:balance]"
+              className="text-2xl sm:text-3xl font-bold leading-tight [text-wrap:balance]"
+              style={modalTheme.titleStyle}
             >
               {item.title}
             </h2>
             {item.fullText && item.description && (
-              <p
-                className={`text-base text-stone-600 leading-relaxed [&_a]:underline [&_a]:font-medium [&_a]:underline-offset-2 ${descAlignClass}`}
-                dangerouslySetInnerHTML={{ __html: formatInlineRichText(item.description) }}
+              <RichTextContent
+                text={item.description}
+                className={`text-base leading-relaxed ${descAlignClass}`}
+                style={modalTheme.metaStyle}
               />
             )}
           </header>
 
-          <div
-            className={`space-y-4 text-stone-700 leading-[1.8] text-[15px] sm:text-base max-w-prose [&_a]:underline [&_a]:font-medium [&_a]:underline-offset-2 ${fullAlignClass}`}
-          >
-            {paragraphs.map((p, idx) => (
-              <p
-                key={idx}
-                dangerouslySetInnerHTML={{ __html: formatInlineRichText(p, false) }}
-              />
-            ))}
-          </div>
+          <RichTextContent
+            text={text}
+            paragraphPerLine
+            className={`leading-[1.8] text-[15px] sm:text-base max-w-prose ${fullAlignClass}`}
+            style={modalTheme.bodyStyle}
+          />
 
           {rawLink && (
-            <div className="pt-4 border-t border-stone-200">
+            <div className={`pt-4 border-t ${modalTheme.dividerClass}`}>
               {isExternal ? (
                 <a
                   href={rawLink}
                   target={opensNewTab ? '_blank' : undefined}
                   rel={opensNewTab ? 'noopener noreferrer' : undefined}
-                  className="inline-flex items-center gap-2 px-5 py-2.5 text-sm font-semibold text-white rounded-xl hover:opacity-90 transition-opacity"
-                  style={{ backgroundColor: settings.primaryColor }}
+                  className={`inline-flex items-center gap-2 px-5 py-2.5 text-sm font-semibold rounded-xl hover:opacity-90 transition-opacity ${modalTheme.buttonBorderClass}`}
+                  style={{
+                    backgroundColor: modalTheme.buttonBg,
+                    color: modalTheme.buttonText,
+                  }}
                 >
                   <span>{actionLabel}</span>
                   <ExternalLink className="w-4 h-4" />
@@ -129,8 +141,11 @@ export const CardDetailModal: React.FC<CardDetailModalProps> = ({
                     onClose();
                     onNavigatePage?.(rawLink.replace(/^\//, '') || 'home');
                   }}
-                  className="inline-flex items-center gap-2 px-5 py-2.5 text-sm font-semibold text-white rounded-xl hover:opacity-90 transition-opacity"
-                  style={{ backgroundColor: settings.primaryColor }}
+                  className={`inline-flex items-center gap-2 px-5 py-2.5 text-sm font-semibold rounded-xl hover:opacity-90 transition-opacity ${modalTheme.buttonBorderClass}`}
+                  style={{
+                    backgroundColor: modalTheme.buttonBg,
+                    color: modalTheme.buttonText,
+                  }}
                 >
                   <span>{actionLabel}</span>
                   <ArrowRight className="w-4 h-4" />

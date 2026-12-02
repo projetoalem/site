@@ -30,9 +30,10 @@ import {
   BLUEPRINT_LIMITS,
   CmsPage,
   MenuItem,
-  PageBlockSubItem,
+  SelectedCardDetail,
   SiteSettings,
 } from './types/cms';
+import { getContrastText, hexToRgba, isDarkHex } from './utils/themeResolver';
 
 const PALETTE_CACHE_KEY = 'cms_palette_cache_v1';
 
@@ -120,7 +121,7 @@ function AppContent() {
   const [hasDbPages, setHasDbPages] = useState(false);
   const [pagesReady, setPagesReady] = useState(false);
 
-  const [selectedCard, setSelectedCard] = useState<PageBlockSubItem | null>(null);
+  const [selectedCard, setSelectedCard] = useState<SelectedCardDetail | null>(null);
 
   useEffect(() => {
     const onPopState = () => {
@@ -376,6 +377,18 @@ function AppContent() {
 
   const isDraftPreview = Boolean(isAuthorizedAdmin && currentPage?.status === 'draft');
 
+  const notFoundTransparency = Math.max(
+    0,
+    Math.min(100, Number(settings.siteBackgroundTransparency ?? 16))
+  );
+  const notFoundAlpha = Math.max(Number(((100 - notFoundTransparency) / 100).toFixed(2)), 0.8);
+  const notFoundOverlayBg = safeSiteBg
+    ? hexToRgba(settings.creamColor || '#FAF8F5', notFoundAlpha)
+    : settings.creamColor || '#FAF8F5';
+  const notFoundKickerColor = isDarkHex(settings.secondaryColor)
+    ? settings.secondaryColor
+    : settings.primaryColor;
+
   return (
     <div className="min-h-screen flex flex-col bg-[#FAF8F5] text-[#1C1917]">
       {isDraftPreview && (
@@ -406,7 +419,7 @@ function AppContent() {
         onNavigatePage={navigateToPage}
       />
 
-      <main className="relative flex-1 isolate">
+      <main className="relative flex-1 isolate flex flex-col">
         {safeSiteBg && (
           <div
             aria-hidden="true"
@@ -433,35 +446,52 @@ function AppContent() {
             onSelectCard={setSelectedCard}
           />
         ) : (
-          <section className="max-w-2xl mx-auto px-6 py-24 sm:py-32 text-center space-y-6">
-            <p
-              className="font-mono-tabular text-sm font-semibold uppercase tracking-[0.22em]"
-              style={{ color: settings.secondaryColor }}
-            >
-              Erro 404
-            </p>
-            <h1 className="text-3xl sm:text-4xl font-bold text-stone-900">
-              Página não encontrada
-            </h1>
-            <p className="text-sm sm:text-base text-stone-600 leading-relaxed">
-              O endereço <span className="font-mono-tabular text-stone-800">/{normalizedSlug}</span> não corresponde a nenhuma página publicada no momento.
-            </p>
-            <div className="flex flex-wrap items-center justify-center gap-3 pt-2">
-              <button
-                type="button"
-                onClick={() => navigateToPage('home')}
-                className="px-5 py-2.5 text-sm font-semibold text-white rounded-lg hover:opacity-90 transition-opacity"
+          <section
+            className="flex-1 flex items-center justify-center px-6 py-16 sm:py-24 border-b border-stone-900/12"
+            style={{ backgroundColor: notFoundOverlayBg }}
+          >
+            <div className="max-w-xl w-full bg-white/95 backdrop-blur-xs border border-stone-900/12 rounded-2xl p-8 sm:p-12 text-center shadow-sm space-y-5">
+              <div
+                className="h-1 w-12 rounded-full mx-auto"
                 style={{ backgroundColor: settings.primaryColor }}
+                aria-hidden="true"
+              />
+              <p
+                className="font-mono-tabular text-xs font-semibold uppercase tracking-[0.22em]"
+                style={{ color: notFoundKickerColor }}
               >
-                Voltar ao Início
-              </button>
-              <button
-                type="button"
-                onClick={() => navigateToPage('mapa-do-site')}
-                className="px-5 py-2.5 text-sm font-semibold text-stone-800 bg-white border border-stone-300 rounded-lg hover:bg-stone-50 transition-colors"
-              >
-                Ver Mapa do Site
-              </button>
+                Erro 404
+              </p>
+              <h1 className="text-3xl sm:text-4xl font-bold text-stone-900 [text-wrap:balance]">
+                Página não encontrada
+              </h1>
+              <p className="text-sm sm:text-base text-stone-600 leading-relaxed">
+                O endereço{' '}
+                <span className="inline-block px-2 py-0.5 rounded bg-stone-100 border border-stone-200 font-mono-tabular text-stone-800 text-xs sm:text-sm">
+                  /{normalizedSlug}
+                </span>{' '}
+                não corresponde a nenhuma página publicada no momento.
+              </p>
+              <div className="flex flex-wrap items-center justify-center gap-3 pt-2">
+                <button
+                  type="button"
+                  onClick={() => navigateToPage('home')}
+                  className="px-5 py-2.5 text-sm font-semibold rounded-lg border border-black/10 hover:opacity-90 transition-opacity"
+                  style={{
+                    backgroundColor: settings.primaryColor,
+                    color: getContrastText(settings.primaryColor),
+                  }}
+                >
+                  Voltar ao Início
+                </button>
+                <button
+                  type="button"
+                  onClick={() => navigateToPage('mapa-do-site')}
+                  className="px-5 py-2.5 text-sm font-semibold text-stone-800 bg-white border border-stone-300 rounded-lg hover:bg-stone-50 transition-colors"
+                >
+                  Ver Mapa do Site
+                </button>
+              </div>
             </div>
           </section>
         )}
@@ -475,7 +505,7 @@ function AppContent() {
       />
 
       <CardDetailModal
-        item={selectedCard}
+        selection={selectedCard}
         settings={settings}
         onClose={() => setSelectedCard(null)}
         onNavigatePage={navigateToPage}

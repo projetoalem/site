@@ -62,3 +62,37 @@
   animation-iteration-count: infinite;
   will-change: transform;
 }
+
+.cms-rt > * + * {
+  margin-top: 0.75em;
+}
+
+.cms-rt ul {
+  list-style-type: disc;
+  padding-left: 1.35rem;
+}
+
+.cms-rt ul ul {
+  list-style-type: circle;
+  margin-top: 0.35em;
+}
+
+.cms-rt ul ul ul {
+  list-style-type: square;
+}
+
+.cms-rt li + li {
+  margin-top: 0.3em;
+}
+
+.cms-rt blockquote {
+  margin: 0;
+  padding-left: 1.35rem;
+}
+
+.cms-rt.text-center ul,
+.cms-rt.text-right ul {
+  list-style-position: inside;
+  padding-left: 0;
+}
+

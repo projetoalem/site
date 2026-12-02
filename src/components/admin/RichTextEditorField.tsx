@@ -5,8 +5,11 @@ import {
   AlignLeft,
   AlignRight,
   Bold,
+  IndentDecrease,
+  IndentIncrease,
   Italic,
   Link2,
+  List,
   Underline,
 } from 'lucide-react';
 import { TextAlignKey } from '../../types/cms';
@@ -82,6 +85,90 @@ export const RichTextEditorField: React.FC<RichTextEditorFieldProps> = ({
     });
   };
 
+  const transformSelectedLines = (transform: (lines: string[]) => string[]) => {
+    const el = textareaRef.current;
+    const start = el?.selectionStart ?? value.length;
+    const end = el?.selectionEnd ?? value.length;
+
+    const lineStart = value.lastIndexOf('\n', Math.max(0, start - 1)) + 1;
+    const rawLineEnd = value.indexOf('\n', end);
+    const lineEnd = rawLineEnd === -1 ? value.length : rawLineEnd;
+
+    const selectedBlock = value.slice(lineStart, lineEnd);
+    const nextLines = transform(selectedBlock.split('\n')).join('\n');
+    const nextValue = `${value.slice(0, lineStart)}${nextLines}${value.slice(lineEnd)}`;
+
+    if (nextValue.length > maxLength) return;
+    onChange(nextValue);
+
+    requestAnimationFrame(() => {
+      if (!textareaRef.current) return;
+      textareaRef.current.focus();
+      textareaRef.current.setSelectionRange(lineStart, lineStart + nextLines.length);
+    });
+  };
+
+  const handleToggleBullets = () => {
+    transformSelectedLines((lines) => {
+      const nonEmpty = lines.filter((l) => l.trim().length > 0);
+      const allAreBullets =
+        nonEmpty.length > 0 && nonEmpty.every((l) => /^[ ]*[-*•]\s+/.test(l));
+
+      if (allAreBullets) {
+        return lines.map((l) => l.replace(/^([ ]*)[-*•]\s+/, '$1'));
+      }
+
+      return lines.map((l) => {
+        if (!l.trim()) {
+          return lines.length === 1 ? '- Item da lista' : l;
+        }
+        if (/^[ ]*[-*•]\s+/.test(l)) return l;
+        const quoteMatch = l.match(/^(>{1,3})\s*(.*)$/);
+        if (quoteMatch) {
+          const spaces = '  '.repeat(Math.min(2, quoteMatch[1].length));
+          return `${spaces}- ${quoteMatch[2]}`;
+        }
+        return `- ${l.trimStart()}`;
+      });
+    });
+  };
+
+  const handleIncreaseIndent = () => {
+    transformSelectedLines((lines) =>
+      lines.map((l) => {
+        const bulletMatch = l.match(/^([ ]*)([-*•]\s+.*)$/);
+        if (bulletMatch) {
+          const nextSpaces = ' '.repeat(Math.min(4, bulletMatch[1].length + 2));
+          return `${nextSpaces}${bulletMatch[2]}`;
+        }
+        const quoteMatch = l.match(/^(>{1,3})\s*(.*)$/);
+        if (quoteMatch) {
+          if (quoteMatch[1].length >= 3) return l;
+          return `${quoteMatch[1]}> ${quoteMatch[2]}`;
+        }
+        if (!l.trim() && lines.length > 1) return l;
+        return `> ${l}`;
+      })
+    );
+  };
+
+  const handleDecreaseIndent = () => {
+    transformSelectedLines((lines) =>
+      lines.map((l) => {
+        const bulletMatch = l.match(/^([ ]{2,})([-*•]\s+.*)$/);
+        if (bulletMatch) {
+          return `${bulletMatch[1].slice(2)}${bulletMatch[2]}`;
+        }
+        const quoteMatch = l.match(/^(>{1,3})\s?(.*)$/);
+        if (quoteMatch) {
+          const nextLevel = quoteMatch[1].slice(1);
+          return nextLevel ? `${nextLevel} ${quoteMatch[2]}` : quoteMatch[2];
+        }
+        return l;
+      })
+    );
+  };
+
   return (
     <div className="space-y-1.5">
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -119,6 +206,40 @@ export const RichTextEditorField: React.FC<RichTextEditorFieldProps> = ({
               })}
             </div>
           )}
+
+          <div
+            className="inline-flex items-center gap-0.5 bg-stone-100 border border-stone-200 rounded-md p-0.5"
+            role="group"
+            aria-label="Lista e recuo"
+          >
+            <button
+              type="button"
+              onClick={handleToggleBullets}
+              title="Lista com marcadores (- item)"
+              aria-label="Lista com marcadores"
+              className="inline-flex items-center gap-1 px-1.5 py-1 text-[11px] font-medium text-stone-700 hover:bg-white hover:text-stone-900 rounded"
+            >
+              <List className="w-3.5 h-3.5" />
+            </button>
+            <button
+              type="button"
+              onClick={handleDecreaseIndent}
+              title="Recuar texto / diminuir nível"
+              aria-label="Recuar texto"
+              className="p-1 text-stone-700 hover:bg-white hover:text-stone-900 rounded"
+            >
+              <IndentDecrease className="w-3.5 h-3.5" />
+            </button>
+            <button
+              type="button"
+              onClick={handleIncreaseIndent}
+              title="Avançar texto / aumentar recuo"
+              aria-label="Avançar texto"
+              className="p-1 text-stone-700 hover:bg-white hover:text-stone-900 rounded"
+            >
+              <IndentIncrease className="w-3.5 h-3.5" />
+            </button>
+          </div>
 
           <div
             className="inline-flex items-center gap-1 bg-stone-100 border border-stone-200 rounded-md p-0.5"
@@ -175,12 +296,12 @@ export const RichTextEditorField: React.FC<RichTextEditorFieldProps> = ({
 
       {showLegend && (
         <p className="text-[11px] text-stone-500 leading-relaxed">
-          Formatação disponível:{' '}
-          <code className="font-mono bg-stone-100 px-1 rounded">**negrito**</code> ou{' '}
-          <code className="font-mono bg-stone-100 px-1 rounded">&lt;b&gt;...&lt;/b&gt;</code> ·{' '}
-          <code className="font-mono bg-stone-100 px-1 rounded">*itálico*</code> ou{' '}
-          <code className="font-mono bg-stone-100 px-1 rounded">&lt;i&gt;...&lt;/i&gt;</code> ·{' '}
+          Atalhos:{' '}
+          <code className="font-mono bg-stone-100 px-1 rounded">**negrito**</code> ·{' '}
+          <code className="font-mono bg-stone-100 px-1 rounded">*itálico*</code> ·{' '}
           <code className="font-mono bg-stone-100 px-1 rounded">&lt;u&gt;sublinhado&lt;/u&gt;</code> ·{' '}
+          <code className="font-mono bg-stone-100 px-1 rounded">- marcador</code> ·{' '}
+          <code className="font-mono bg-stone-100 px-1 rounded">&gt; recuo</code> ·{' '}
           <code className="font-mono bg-stone-100 px-1 rounded">
             &lt;a href=&quot;https://...&quot;&gt;link&lt;/a&gt;
           </code>

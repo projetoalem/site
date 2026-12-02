@@ -121,6 +121,177 @@ export function formatInlineRichText(rawText: string, preserveLineBreaks = true)
   });
 }
 
+function buildInlineHtml(rawSegment: string): string {
+  let insideAnchor = false;
+  const parts = rawSegment.split(/(<[^>]+>)/g);
+  return parts
+    .map((segment, index) => {
+      if (index % 2 === 1) {
+        if (/^<a(\s|>)/i.test(segment)) insideAnchor = true;
+        else if (/^<\/a>/i.test(segment)) insideAnchor = false;
+        return segment;
+      }
+      let next = segment
+        .replace(/\*\*\*([^*\n]+?)\*\*\*/g, '<strong><em>$1</em></strong>')
+        .replace(/(^|[^*])\*\*([^*\n]+?)\*\*/g, '$1<strong>$2</strong>')
+        .replace(
+          /(^|[\s(>*])\*([^\s*\n](?:[^*\n]*?[^\s*\n])?)\*(?=$|[\s.,;:!?)<*])/g,
+          '$1<em>$2</em>'
+        )
+        .replace(/\*\*\*([^*\n]+?)\*\*\*/g, '<strong><em>$1</em></strong>')
+        .replace(/(^|[^*])\*\*([^*\n]+?)\*\*/g, '$1<strong>$2</strong>');
+      if (!insideAnchor) {
+        next = next.replace(
+          /\b([a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,})\b/g,
+          '<a href="mailto:$1">$1</a>'
+        );
+      }
+      return next;
+    })
+    .join('');
+}
+
+export function formatRichTextHtml(
+  rawText: string,
+  options: { paragraphPerLine?: boolean } = {}
+): string {
+  if (!rawText) return '';
+  ensurePurifyHooks();
+
+  const { paragraphPerLine = false } = options;
+  const lines = rawText.replace(/\r\n/g, '\n').split('\n');
+  const htmlChunks: string[] = [];
+
+  let i = 0;
+  while (i < lines.length) {
+    const line = lines[i];
+
+    // Skip empty lines between blocks
+    if (!line.trim()) {
+      i += 1;
+      continue;
+    }
+
+    // Bullet list lines: "- item", "* item", "• item" with optional leading spaces (2 spaces per level)
+    const bulletMatch = line.match(/^([ ]*)([-*•])\s+(.*)$/);
+    if (bulletMatch) {
+      const listItems: Array<{ level: number; content: string }> = [];
+      while (i < lines.length) {
+        const m = lines[i].match(/^([ ]*)([-*•])\s+(.*)$/);
+        if (!m) break;
+        const level = Math.min(2, Math.floor(m[1].length / 2));
+        listItems.push({ level, content: buildInlineHtml(m[3]) });
+        i += 1;
+      }
+
+      // Build nested <ul> structure cleanly
+      let listHtml = '';
+      let currentLevel = -1;
+      for (let idx = 0; idx < listItems.length; idx += 1) {
+        const { level, content } = listItems[idx];
+        while (currentLevel < level) {
+          listHtml += '<ul>';
+          currentLevel += 1;
+        }
+        while (currentLevel > level) {
+          listHtml += '</li></ul>';
+          currentLevel -= 1;
+        }
+        if (idx > 0 && listItems[idx - 1].level >= level) {
+          listHtml += '</li>';
+        }
+        listHtml += `<li>${content}`;
+      }
+      while (currentLevel >= 0) {
+        listHtml += '</li></ul>';
+        currentLevel -= 1;
+      }
+      htmlChunks.push(listHtml);
+      continue;
+    }
+
+    // Indented block lines: "> text", ">> text", ">>> text"
+    const indentMatch = line.match(/^(>{1,3})\s*(.*)$/);
+    if (indentMatch) {
+      const level = indentMatch[1].length;
+      const indentedLines: string[] = [];
+      while (i < lines.length) {
+        const m = lines[i].match(/^(>{1,3})\s*(.*)$/);
+        if (!m || m[1].length !== level) break;
+        if (m[2].trim()) {
+          indentedLines.push(buildInlineHtml(m[2]));
+        }
+        i += 1;
+      }
+      if (indentedLines.length > 0) {
+        const inner = paragraphPerLine
+          ? indentedLines.map((l) => `<p>${l}</p>`).join('')
+          : `<p>${indentedLines.join('<br />')}</p>`;
+        const open = '<blockquote>'.repeat(level);
+        const close = '</blockquote>'.repeat(level);
+        htmlChunks.push(`${open}${inner}${close}`);
+      }
+      continue;
+    }
+
+    // Regular text lines
+    const plainLines: string[] = [];
+    while (i < lines.length) {
+      const current = lines[i];
+      if (
+        !current.trim() ||
+        /^([ ]*)([-*•])\s+/.test(current) ||
+        /^(>{1,3})\s*/.test(current)
+      ) {
+        break;
+      }
+      plainLines.push(buildInlineHtml(current));
+      i += 1;
+    }
+
+    if (plainLines.length > 0) {
+      if (paragraphPerLine) {
+        plainLines.forEach((l) => htmlChunks.push(`<p>${l}</p>`));
+      } else {
+        htmlChunks.push(`<p>${plainLines.join('<br />')}</p>`);
+      }
+    }
+  }
+
+  return DOMPurify.sanitize(htmlChunks.join(''), {
+    ALLOWED_TAGS: ['p', 'ul', 'li', 'blockquote', 'b', 'strong', 'i', 'em', 'u', 'br', 'a'],
+    ALLOWED_ATTR: ['href', 'target', 'rel'],
+  });
+}
+
+export function splitRichTextLeadAndTail(rawText: string): { lead: string; tail: string } {
+  const lines = (rawText || '').replace(/\r\n/g, '\n').split('\n');
+  let firstContentEnd = -1;
+  let i = 0;
+  while (i < lines.length) {
+    if (lines[i].trim()) {
+      const isBullet = /^([ ]*)([-*•])\s+/.test(lines[i]);
+      if (isBullet) {
+        while (i < lines.length && /^([ ]*)([-*•])\s+/.test(lines[i])) {
+          i += 1;
+        }
+        firstContentEnd = i;
+      } else {
+        firstContentEnd = i + 1;
+      }
+      break;
+    }
+    i += 1;
+  }
+  if (firstContentEnd === -1) {
+    return { lead: rawText, tail: '' };
+  }
+  return {
+    lead: lines.slice(0, firstContentEnd).join('\n'),
+    tail: lines.slice(firstContentEnd).join('\n'),
+  };
+}
+
 export function parseVideoEmbedUrl(rawUrl: string): ParsedVideoEmbed | null {
   const trimmed = (rawUrl || '').trim();
   if (!trimmed) return null;

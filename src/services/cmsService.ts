@@ -29,6 +29,7 @@ import {
   sanitizeSlug,
   SiteSettings,
 } from '../types/cms';
+import { sanitizeSocialLinksForDb } from '../utils/socialLinks';
 
 function assertSupabaseReady(): void {
   if (!isSupabaseConfigured) {
@@ -212,6 +213,7 @@ export async function saveSiteSettings(
     devSandboxState.settings = {
       ...devSandboxState.settings,
       ...settings,
+      socialLinks: sanitizeSocialLinksForDb(settings.socialLinks),
       id: 'global',
       updatedAt: new Date().toISOString(),
       updatedBy: uid,
@@ -331,6 +333,7 @@ export async function importProjectBlueprint(
     const mergedSettings: Omit<SiteSettings, 'id' | 'updatedAt' | 'updatedBy'> = {
       ...DEFAULT_SITE_SETTINGS,
       ...payload.siteSettings,
+      socialLinks: sanitizeSocialLinksForDb(payload.siteSettings.socialLinks),
     };
     await saveSiteSettings(mergedSettings, uid);
     settingsUpdated = true;

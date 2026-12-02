@@ -23,6 +23,7 @@ export const DEFAULT_SITE_SETTINGS: SiteSettings = {
   contactEmail: 'contato@alemdorecreio.org',
   contactPhone: '',
   locationText: 'Atuação em escolas, espaços culturais e territórios comunitários',
+  socialLinks: [],
   footerText: 'Além do Recreio — Arte, Cultura, Educação e Diversidade.',
   ctaLabel: 'Contato',
   ctaTarget: 'contato',

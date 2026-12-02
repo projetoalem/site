@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom';
 import { Check, Copy, Mail, MapPin, Phone, X } from 'lucide-react';
 import { MenuItem, SiteSettings } from '../types/cms';
 import { resolveNavigationTarget } from '../utils/navigation';
+import { getVisibleSocialLinks, SocialPlatformIcon } from '../utils/socialLinks';
 import { useModalA11y } from '../utils/useModalA11y';
 
 interface PublicFooterProps {
@@ -72,6 +73,7 @@ export const PublicFooter: React.FC<PublicFooterProps> = ({
   const footerIsLight = isLightHex(footerBg);
   const surfaceBg = settings.creamColor || '#F5E7D9';
   const surfaceIsLight = isLightHex(surfaceBg);
+  const visibleSocialLinks = getVisibleSocialLinks(settings.socialLinks);
 
   const devModal = devModalOpen ? (
     <div
@@ -278,6 +280,26 @@ export const PublicFooter: React.FC<PublicFooterProps> = ({
                   style={{ color: footerIsLight ? settings.secondaryColor : settings.creamColor }}
                 />
                 <span>{settings.locationText}</span>
+              </div>
+            )}
+            {visibleSocialLinks.length > 0 && (
+              <div className="flex flex-wrap items-center gap-x-4 gap-y-2 pt-1.5">
+                {visibleSocialLinks.map((social) => (
+                  <a
+                    key={social.id}
+                    href={social.safeUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1.5 text-sm hover:underline underline-offset-2 transition-opacity hover:opacity-80"
+                  >
+                    <SocialPlatformIcon
+                      platform={social.platform}
+                      className="w-4 h-4 shrink-0"
+                      style={{ color: footerIsLight ? settings.primaryColor : settings.creamColor }}
+                    />
+                    <span>{social.displayText}</span>
+                  </a>
+                ))}
               </div>
             )}
           </div>

@@ -11,10 +11,10 @@ import {
   Eye,
   EyeOff,
   FileText,
+  Image as ImageIcon,
   Monitor,
   Plus,
   Save,
-  SlidersHorizontal,
   Smartphone,
   Trash2,
   Video,
@@ -33,14 +33,27 @@ import {
   PageBlockSubItem,
   PublishStatus,
   resolveBlockBackgroundKey,
+  RichTextImagePosition,
   RichTextImageSize,
+  RichTextVideoSize,
+  SelectedCardDetail,
   SiteSettings,
   sanitizeSlug,
 } from '../../types/cms';
 import { isSupabaseConfigured } from '../../supabase';
 import { parseVideoEmbedUrl } from '../../utils/mediaAndSanitize';
+import {
+  getAccentOptions,
+  getBackgroundOptions,
+  getBlockTheme,
+  getCardTheme,
+  getColorOverrideOptions,
+  getContrastText,
+  resolveOverrideHex,
+} from '../../utils/themeResolver';
 import { CardDetailModal } from '../CardDetailModal';
 import { PageBlockRenderer } from '../PageBlockRenderer';
+import { ColorFineTuneField, FineTuneColorSlot } from './ColorFineTuneField';
 import { ImageUploadField } from './ImageUploadField';
 import { RichTextEditorField } from './RichTextEditorField';
 
@@ -140,44 +153,6 @@ const createEmptyBlock = (type: BlockType): PageBlock => ({
       : [],
 });
 
-function isDarkHexSimple(hex: string): boolean {
-  const clean = hex.trim().replace('#', '');
-  if (!/^[0-9a-fA-F]{6}$/.test(clean)) return false;
-  const r = parseInt(clean.slice(0, 2), 16);
-  const g = parseInt(clean.slice(2, 4), 16);
-  const b = parseInt(clean.slice(4, 6), 16);
-  return (0.299 * r + 0.587 * g + 0.114 * b) / 255 < 0.56;
-}
-
-function getRelativeLuminanceSimple(hex: string): number {
-  const clean = hex.trim().replace('#', '');
-  if (!/^[0-9a-fA-F]{6}$/.test(clean)) return 0.2;
-  const channels = [
-    parseInt(clean.slice(0, 2), 16),
-    parseInt(clean.slice(2, 4), 16),
-    parseInt(clean.slice(4, 6), 16),
-  ].map((v) => {
-    const s = v / 255;
-    return s <= 0.03928 ? s / 12.92 : Math.pow((s + 0.055) / 1.055, 2.4);
-  });
-  return 0.2126 * channels[0] + 0.7152 * channels[1] + 0.0722 * channels[2];
-}
-
-function resolveColorOverrideHex(
-  key: ColorOverrideKey | undefined,
-  settings: SiteSettings
-): string | null {
-  if (!key || key === 'auto') return null;
-  if (key === 'purple') return settings.primaryColor;
-  if (key === 'magenta') return settings.secondaryColor;
-  if (key === 'orange') return settings.accentColor;
-  if (key === 'teal') return settings.tealColor;
-  if (key === 'cream') return settings.creamColor;
-  if (key === 'white') return '#FFFFFF';
-  if (key === 'dark') return '#1C1917';
-  return null;
-}
-
 export const PageEditorPanel: React.FC<PageEditorPanelProps> = ({
   pages,
   settings,
@@ -196,43 +171,20 @@ export const PageEditorPanel: React.FC<PageEditorPanelProps> = ({
   const [newBlockType, setNewBlockType] = useState<BlockType>('rich_text');
   const [editorViewMode, setEditorViewMode] = useState<'edit' | 'preview'>('edit');
   const [previewDevice, setPreviewDevice] = useState<'desktop' | 'mobile'>('desktop');
-  const [previewCard, setPreviewCard] = useState<PageBlockSubItem | null>(null);
+  const [previewCard, setPreviewCard] = useState<SelectedCardDetail | null>(null);
   const [previewLinkNotice, setPreviewLinkNotice] = useState<string | null>(null);
   const [itemActionModes, setItemActionModes] = useState<
     Record<string, 'none' | 'page' | 'external'>
   >({});
   const [expandedFineColors, setExpandedFineColors] = useState<Record<string, boolean>>({});
+  const [expandedCardFineColors, setExpandedCardFineColors] = useState<Record<string, boolean>>({});
   const [expandedBlocks, setExpandedBlocks] = useState<Record<string, boolean>>({});
+  const [richTextMediaTabs, setRichTextMediaTabs] = useState<Record<string, 'image' | 'video'>>({});
   const [copyHint, setCopyHint] = useState<string | null>(null);
 
-  const backgroundOptions: Array<{ key: BlockBackgroundKey; label: string; hex: string }> = [
-    { key: 'site_bg', label: 'Imagem do Site', hex: '#FAF8F5' },
-    { key: 'white', label: 'Branco', hex: '#FFFFFF' },
-    { key: 'neutral', label: 'Off-White', hex: '#FAF8F5' },
-    { key: 'cream', label: 'Superfície', hex: settings.creamColor },
-    { key: 'purple', label: 'Primária', hex: settings.primaryColor },
-    { key: 'magenta', label: 'Secundária', hex: settings.secondaryColor },
-    { key: 'orange', label: 'Acento', hex: settings.accentColor },
-    { key: 'teal', label: 'Apoio', hex: settings.tealColor },
-  ];
-
-  const accentOptions: Array<{ key: BrandAccentKey; label: string; hex: string }> = [
-    { key: 'purple', label: 'Primária', hex: settings.primaryColor },
-    { key: 'magenta', label: 'Secundária', hex: settings.secondaryColor },
-    { key: 'orange', label: 'Acento', hex: settings.accentColor },
-    { key: 'teal', label: 'Apoio', hex: settings.tealColor },
-  ];
-
-  const colorOverrideOptions: Array<{ key: ColorOverrideKey; label: string; hex?: string }> = [
-    { key: 'auto', label: 'Automático (contraste)' },
-    { key: 'purple', label: 'Primária', hex: settings.primaryColor },
-    { key: 'magenta', label: 'Secundária', hex: settings.secondaryColor },
-    { key: 'orange', label: 'Acento', hex: settings.accentColor },
-    { key: 'teal', label: 'Apoio', hex: settings.tealColor },
-    { key: 'cream', label: 'Superfície', hex: settings.creamColor },
-    { key: 'white', label: 'Branco', hex: '#FFFFFF' },
-    { key: 'dark', label: 'Escuro', hex: '#1C1917' },
-  ];
+  const backgroundOptions = useMemo(() => getBackgroundOptions(settings), [settings]);
+  const accentOptions = useMemo(() => getAccentOptions(settings), [settings]);
+  const colorOverrideOptions = useMemo(() => getColorOverrideOptions(settings), [settings]);
 
   const isDirty = useMemo(() => {
     if (!editingPage || initialPageSnapshot === null) return false;
@@ -279,7 +231,9 @@ export const PageEditorPanel: React.FC<PageEditorPanelProps> = ({
     setPreviewLinkNotice(null);
     setItemActionModes({});
     setExpandedFineColors({});
+    setExpandedCardFineColors({});
     setExpandedBlocks({ [starterBlock.id]: true });
+    setRichTextMediaTabs({});
     setInitialPageSnapshot(JSON.stringify(draftPage));
     setEditingPage(draftPage);
   };
@@ -295,7 +249,9 @@ export const PageEditorPanel: React.FC<PageEditorPanelProps> = ({
     setPreviewLinkNotice(null);
     setItemActionModes({});
     setExpandedFineColors({});
+    setExpandedCardFineColors({});
     setExpandedBlocks({});
+    setRichTextMediaTabs({});
     setInitialPageSnapshot(JSON.stringify(cloned));
     setEditingPage(cloned);
   };
@@ -329,7 +285,9 @@ export const PageEditorPanel: React.FC<PageEditorPanelProps> = ({
     setPreviewLinkNotice(null);
     setItemActionModes({});
     setExpandedFineColors({});
+    setExpandedCardFineColors({});
     setExpandedBlocks({});
+    setRichTextMediaTabs({});
     setCopyHint(
       `Cópia criada a partir de "${page.title}". Ajuste o título, o slug e clique em Salvar Página quando finalizar.`
     );
@@ -706,7 +664,7 @@ export const PageEditorPanel: React.FC<PageEditorPanelProps> = ({
             </div>
 
             <CardDetailModal
-              item={previewCard}
+              selection={previewCard}
               settings={settings}
               onClose={() => setPreviewCard(null)}
               onNavigatePage={(targetSlug) =>
@@ -910,7 +868,7 @@ export const PageEditorPanel: React.FC<PageEditorPanelProps> = ({
 
           {editingPage.blocks.map((block, idx) => {
             const parsedMainVideo =
-              block.type === 'video_embed' && block.videoUrl
+              (block.type === 'video_embed' || block.type === 'rich_text') && block.videoUrl
                 ? parseVideoEmbedUrl(block.videoUrl)
                 : null;
             const supportsCta =
@@ -931,57 +889,19 @@ export const PageEditorPanel: React.FC<PageEditorPanelProps> = ({
 
             const currentBgKey = resolveBlockBackgroundKey(block);
             const hasSiteBg = Boolean(settings.siteBackgroundUrl?.trim());
-            const transparency = Math.max(
-              0,
-              Math.min(100, Number(settings.siteBackgroundTransparency ?? 16))
-            );
-            const alpha = Number(((100 - transparency) / 100).toFixed(2));
-            const rawSolidHex =
-              currentBgKey === 'site_bg'
-                ? '#FAF8F5'
-                : backgroundOptions.find((o) => o.key === currentBgKey)?.hex || '#FFFFFF';
-            const currentBgHex = hasSiteBg
-              ? (() => {
-                  const clean = rawSolidHex.replace('#', '');
-                  const r = parseInt(clean.slice(0, 2), 16);
-                  const g = parseInt(clean.slice(2, 4), 16);
-                  const b = parseInt(clean.slice(4, 6), 16);
-                  const effectiveAlpha =
-                    currentBgKey === 'site_bg' ? Math.min(alpha, 0.45) : alpha;
-                  return `rgba(${r}, ${g}, ${b}, ${effectiveAlpha})`;
-                })()
-              : rawSolidHex;
+            const blockTheme = getBlockTheme(block, settings);
+            const currentBgHex = blockTheme.bgHex;
             const currentAccentKey: BrandAccentKey =
               block.accent === 'cream' ? 'purple' : block.accent || 'purple';
-            const currentAccentHex =
-              accentOptions.find((o) => o.key === currentAccentKey)?.hex || settings.primaryColor;
-            const previewBgIsDark = currentBgKey === 'site_bg' ? false : isDarkHexSimple(rawSolidHex);
+            const previewBgIsDark = blockTheme.isDarkBg;
             const sameBgAndAccent = (currentBgKey as string) === (currentAccentKey as string);
-            const autoPreviewBarHex = sameBgAndAccent
-              ? previewBgIsDark
-                ? settings.creamColor
-                : settings.primaryColor
-              : currentAccentHex;
-            const autoPreviewKickerHex = previewBgIsDark
-              ? !sameBgAndAccent && getRelativeLuminanceSimple(currentAccentHex) > 0.18
-                ? currentAccentHex
-                : settings.creamColor
-              : currentAccentHex;
-            const previewTextHex = resolveColorOverrideHex(block.textColorKey, settings);
-            const previewBarHex =
-              resolveColorOverrideHex(block.barColorKey, settings) || autoPreviewBarHex;
-            const previewKickerHex =
-              resolveColorOverrideHex(block.kickerColorKey, settings) || autoPreviewKickerHex;
-            const previewBtnHex =
-              resolveColorOverrideHex(block.buttonColorKey, settings) || currentAccentHex;
-            const previewBtnIsDark = isDarkHexSimple(previewBtnHex);
-            const hasCustomFineColors = Boolean(
-              (block.textColorKey && block.textColorKey !== 'auto') ||
-                (block.barColorKey && block.barColorKey !== 'auto') ||
-                (block.kickerColorKey && block.kickerColorKey !== 'auto') ||
-                (block.buttonColorKey && block.buttonColorKey !== 'auto')
-            );
+            const previewTextHex = resolveOverrideHex(block.textColorKey, settings);
+            const previewBarHex = blockTheme.barColor;
+            const previewKickerHex = blockTheme.kickerColor;
+            const previewBtnHex = blockTheme.buttonBg;
+            const previewBtnText = getContrastText(previewBtnHex);
             const isFineColorsOpen = Boolean(expandedFineColors[block.id]);
+            const isCardFineColorsOpen = Boolean(expandedCardFineColors[block.id]);
             const isBlockExpanded = Boolean(expandedBlocks[block.id]);
             const summaryTitle = (block.heading || block.subheading || '').trim();
             const itemCount =
@@ -1172,7 +1092,7 @@ export const PageEditorPanel: React.FC<PageEditorPanelProps> = ({
                   />
                 )}
 
-                {(block.type === 'hero' || block.type === 'rich_text') && (
+                {block.type === 'hero' && (
                   <div className="p-4 bg-stone-50 border border-stone-200 rounded-xl space-y-3">
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <span className="text-xs font-semibold text-stone-700">
@@ -1202,74 +1122,275 @@ export const PageEditorPanel: React.FC<PageEditorPanelProps> = ({
                       onChange={(url) => updateBlock(idx, { imageUrl: url })}
                       placeholder="https://... ou envie um PNG transparente / foto para a seção"
                     />
-                    {block.type === 'rich_text' && Boolean(block.imageUrl?.trim()) && (
-                      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-1">
-                        <div>
-                          <label className="block text-[11px] font-semibold text-stone-600 mb-1">
-                            Posição da Imagem
-                          </label>
-                          <select
-                            value={block.imagePosition || 'right'}
-                            onChange={(e) =>
-                              updateBlock(idx, {
-                                imagePosition: e.target.value as
-                                  | 'right'
-                                  | 'left'
-                                  | 'above'
-                                  | 'middle'
-                                  | 'below',
-                              })
-                            }
-                            className="w-full px-2.5 py-1.5 text-xs border border-stone-300 rounded-md bg-white"
-                          >
-                            <option value="right">Lateral à direita (padrão)</option>
-                            <option value="left">Lateral à esquerda</option>
-                            <option value="above">Acima do texto (estilo notícia)</option>
-                            <option value="middle">No meio do texto (após 1º parágrafo)</option>
-                            <option value="below">Abaixo do texto</option>
-                          </select>
-                        </div>
-                        <div>
-                          <label className="block text-[11px] font-semibold text-stone-600 mb-1">
-                            Tamanho da Imagem
-                          </label>
-                          <select
-                            value={block.imageSize || 'auto'}
-                            onChange={(e) =>
-                              updateBlock(idx, {
-                                imageSize: e.target.value as RichTextImageSize,
-                              })
-                            }
-                            className="w-full px-2.5 py-1.5 text-xs border border-stone-300 rounded-md bg-white"
-                          >
-                            <option value="auto">Automático (ajusta ao bloco)</option>
-                            <option value="sm">Pequeno</option>
-                            <option value="md">Médio</option>
-                            <option value="original">Tamanho real (original)</option>
-                          </select>
-                        </div>
-                        <div>
-                          <label className="block text-[11px] font-semibold text-stone-600 mb-1">
-                            Legenda / Crédito da foto (opcional)
-                          </label>
-                          <input
-                            type="text"
-                            maxLength={240}
-                            value={block.imageCaption || ''}
-                            onChange={(e) =>
-                              updateBlock(idx, { imageCaption: e.target.value })
-                            }
-                            placeholder="Ex.: Registro da oficina na E.E. ..."
-                            className="w-full px-2.5 py-1.5 text-xs border border-stone-300 rounded-md bg-white"
-                          />
-                        </div>
-                      </div>
-                    )}
                     <p className="text-[11px] text-stone-500">
-                      Se deixar vazio, a seção exibe apenas o texto e botões (sem nenhuma imagem automática). Imagens PNG transparentes aparecem diretamente sobre o fundo da seção; ao clicar na foto no site, ela abre ampliada.
+                      Se deixar vazio, a seção exibe apenas o texto e botões (sem nenhuma imagem automática). Imagens PNG transparentes aparecem diretamente sobre o fundo da seção.
                     </p>
                   </div>
                 )}
+
+                {block.type === 'rich_text' && (() => {
+                  const hasImage = Boolean(block.imageUrl?.trim());
+                  const hasVideo = Boolean(block.videoUrl?.trim());
+                  const activeMediaTab =
+                    richTextMediaTabs[block.id] ?? (!hasImage && hasVideo ? 'video' : 'image');
+
+                  return (
+                    <div className="p-4 bg-stone-50 border border-stone-200 rounded-xl space-y-3">
+                      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-stone-200 pb-2.5">
+                        <span className="text-xs font-semibold text-stone-700">
+                          Mídia da Seção (Opcional — Foto e/ou Vídeo independentes)
+                        </span>
+                        <div className="inline-flex items-center rounded-lg border border-stone-200 bg-white p-0.5">
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setRichTextMediaTabs((prev) => ({ ...prev, [block.id]: 'image' }))
+                            }
+                            className={`inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-medium rounded-md transition-colors ${
+                              activeMediaTab === 'image'
+                                ? 'bg-stone-900 text-white'
+                                : 'text-stone-600 hover:text-stone-900'
+                            }`}
+                          >
+                            <ImageIcon className="w-3.5 h-3.5" />
+                            <span>Foto / Imagem</span>
+                            {hasImage && (
+                              <span
+                                className="w-1.5 h-1.5 rounded-full bg-emerald-400"
+                                title="Foto configurada"
+                              />
+                            )}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setRichTextMediaTabs((prev) => ({ ...prev, [block.id]: 'video' }))
+                            }
+                            className={`inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-medium rounded-md transition-colors ${
+                              activeMediaTab === 'video'
+                                ? 'bg-stone-900 text-white'
+                                : 'text-stone-600 hover:text-stone-900'
+                            }`}
+                          >
+                            <Video className="w-3.5 h-3.5" />
+                            <span>Vídeo (YouTube / Vimeo)</span>
+                            {hasVideo && (
+                              <span
+                                className={`w-1.5 h-1.5 rounded-full ${
+                                  parsedMainVideo ? 'bg-emerald-400' : 'bg-amber-400'
+                                }`}
+                                title={parsedMainVideo ? 'Vídeo válido configurado' : 'Link pendente'}
+                              />
+                            )}
+                          </button>
+                        </div>
+                      </div>
+
+                      {activeMediaTab === 'image' ? (
+                        <div className="space-y-3">
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <span className="text-[11px] font-medium text-stone-600">
+                              Imagem / Foto da Seção (respeita transparência PNG)
+                            </span>
+                            {block.imageUrl && (
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  updateBlock(idx, {
+                                    imageUrl: '',
+                                    imageCaption: '',
+                                    imagePosition: undefined,
+                                    imageSize: undefined,
+                                  })
+                                }
+                                className="inline-flex items-center gap-1 px-2 py-1 text-[11px] font-medium text-rose-700 bg-white border border-rose-200 rounded-md hover:bg-rose-50"
+                              >
+                                <X className="w-3 h-3" />
+                                Remover imagem
+                              </button>
+                            )}
+                          </div>
+                          <ImageUploadField
+                            label=""
+                            value={block.imageUrl || ''}
+                            onChange={(url) => updateBlock(idx, { imageUrl: url })}
+                            placeholder="https://... ou envie um PNG transparente / foto para a seção"
+                          />
+                          {hasImage && (
+                            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-1">
+                              <div>
+                                <label className="block text-[11px] font-semibold text-stone-600 mb-1">
+                                  Posição da Foto
+                                </label>
+                                <select
+                                  value={block.imagePosition || 'right'}
+                                  onChange={(e) =>
+                                    updateBlock(idx, {
+                                      imagePosition: e.target.value as RichTextImagePosition,
+                                    })
+                                  }
+                                  className="w-full px-2.5 py-1.5 text-xs border border-stone-300 rounded-md bg-white"
+                                >
+                                  <option value="right">Lateral à direita (padrão)</option>
+                                  <option value="left">Lateral à esquerda</option>
+                                  <option value="above">Acima do texto (estilo notícia)</option>
+                                  <option value="middle">No meio do texto (após 1º parágrafo)</option>
+                                  <option value="below">Abaixo do texto</option>
+                                </select>
+                              </div>
+                              <div>
+                                <label className="block text-[11px] font-semibold text-stone-600 mb-1">
+                                  Tamanho da Foto
+                                </label>
+                                <select
+                                  value={block.imageSize || 'auto'}
+                                  onChange={(e) =>
+                                    updateBlock(idx, {
+                                      imageSize: e.target.value as RichTextImageSize,
+                                    })
+                                  }
+                                  className="w-full px-2.5 py-1.5 text-xs border border-stone-300 rounded-md bg-white"
+                                >
+                                  <option value="auto">Automático (ajusta ao bloco)</option>
+                                  <option value="sm">Pequeno</option>
+                                  <option value="md">Médio</option>
+                                  <option value="lg">Grande</option>
+                                  <option value="original">Tamanho real (original)</option>
+                                </select>
+                              </div>
+                              <div>
+                                <label className="block text-[11px] font-semibold text-stone-600 mb-1">
+                                  Legenda / Crédito da foto (opcional)
+                                </label>
+                                <input
+                                  type="text"
+                                  maxLength={240}
+                                  value={block.imageCaption || ''}
+                                  onChange={(e) =>
+                                    updateBlock(idx, { imageCaption: e.target.value })
+                                  }
+                                  placeholder="Ex.: Registro da oficina na E.E. ..."
+                                  className="w-full px-2.5 py-1.5 text-xs border border-stone-300 rounded-md bg-white"
+                                />
+                              </div>
+                            </div>
+                          )}
+                          <p className="text-[11px] text-stone-500">
+                            Se deixar vazio, nenhuma foto é exibida. Imagens PNG transparentes aparecem diretamente sobre o fundo da seção; ao clicar na foto no site, ela abre ampliada.
+                          </p>
+                        </div>
+                      ) : (
+                        <div className="space-y-3">
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <span className="text-[11px] font-medium text-stone-600">
+                              Link do Vídeo (YouTube ou Vimeo — moldura responsiva 16:9)
+                            </span>
+                            {block.videoUrl && (
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  updateBlock(idx, {
+                                    videoUrl: '',
+                                    videoCaption: '',
+                                    videoPosition: undefined,
+                                    videoSize: undefined,
+                                  })
+                                }
+                                className="inline-flex items-center gap-1 px-2 py-1 text-[11px] font-medium text-rose-700 bg-white border border-rose-200 rounded-md hover:bg-rose-50"
+                              >
+                                <X className="w-3 h-3" />
+                                Remover vídeo
+                              </button>
+                            )}
+                          </div>
+                          <div className="flex items-center gap-2">
+                            <Video className="w-4 h-4 text-stone-500 shrink-0" />
+                            <input
+                              type="url"
+                              maxLength={300}
+                              value={block.videoUrl || ''}
+                              onChange={(e) => updateBlock(idx, { videoUrl: e.target.value })}
+                              placeholder="https://www.youtube.com/watch?v=... ou https://vimeo.com/..."
+                              className="flex-1 px-3 py-1.5 text-sm border border-stone-300 rounded-lg bg-white"
+                            />
+                          </div>
+                          {hasVideo && (
+                            <p
+                              className={`text-[11px] font-medium ${
+                                parsedMainVideo ? 'text-emerald-700' : 'text-amber-700'
+                              }`}
+                            >
+                              {parsedMainVideo
+                                ? `Link ${parsedMainVideo.provider === 'youtube' ? 'YouTube' : 'Vimeo'} reconhecido (${parsedMainVideo.id})`
+                                : 'Link não reconhecido. Cole uma URL completa de YouTube ou Vimeo.'}
+                            </p>
+                          )}
+                          {hasVideo && (
+                            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-1">
+                              <div>
+                                <label className="block text-[11px] font-semibold text-stone-600 mb-1">
+                                  Posição do Vídeo
+                                </label>
+                                <select
+                                  value={block.videoPosition || 'right'}
+                                  onChange={(e) =>
+                                    updateBlock(idx, {
+                                      videoPosition: e.target.value as RichTextImagePosition,
+                                    })
+                                  }
+                                  className="w-full px-2.5 py-1.5 text-xs border border-stone-300 rounded-md bg-white"
+                                >
+                                  <option value="right">Lateral à direita (padrão)</option>
+                                  <option value="left">Lateral à esquerda</option>
+                                  <option value="above">Acima do texto (estilo notícia)</option>
+                                  <option value="middle">No meio do texto (após 1º parágrafo)</option>
+                                  <option value="below">Abaixo do texto</option>
+                                </select>
+                              </div>
+                              <div>
+                                <label className="block text-[11px] font-semibold text-stone-600 mb-1">
+                                  Tamanho do Vídeo
+                                </label>
+                                <select
+                                  value={block.videoSize || 'auto'}
+                                  onChange={(e) =>
+                                    updateBlock(idx, {
+                                      videoSize: e.target.value as RichTextVideoSize,
+                                    })
+                                  }
+                                  className="w-full px-2.5 py-1.5 text-xs border border-stone-300 rounded-md bg-white"
+                                >
+                                  <option value="auto">Automático (ajusta ao bloco)</option>
+                                  <option value="sm">Pequeno</option>
+                                  <option value="md">Médio</option>
+                                  <option value="lg">Grande</option>
+                                </select>
+                              </div>
+                              <div>
+                                <label className="block text-[11px] font-semibold text-stone-600 mb-1">
+                                  Legenda / Crédito do vídeo (opcional)
+                                </label>
+                                <input
+                                  type="text"
+                                  maxLength={240}
+                                  value={block.videoCaption || ''}
+                                  onChange={(e) =>
+                                    updateBlock(idx, { videoCaption: e.target.value })
+                                  }
+                                  placeholder="Ex.: Assista ao resumo da atividade"
+                                  className="w-full px-2.5 py-1.5 text-xs border border-stone-300 rounded-md bg-white"
+                                />
+                              </div>
+                            </div>
+                          )}
+                          <p className="text-[11px] text-stone-500">
+                            Você pode configurar foto e vídeo simultaneamente neste bloco — cada um aparece na posição, tamanho e legenda escolhidos na sua respectiva aba.
+                          </p>
+                        </div>
+                      )}
+                    </div>
+                  );
+                })()}
 
                 {block.type === 'video_embed' && (
                   <div className="p-4 bg-stone-50 border border-stone-200 rounded-xl space-y-2">
@@ -1377,151 +1498,47 @@ export const PageEditorPanel: React.FC<PageEditorPanelProps> = ({
                     </div>
                   </div>
 
-                  {/* Optional Fine Color Override Controls */}
-                  <div className="pt-1 border-t border-stone-200/80 space-y-3">
-                    <button
-                      type="button"
-                      onClick={() =>
-                        setExpandedFineColors((prev) => ({
-                          ...prev,
-                          [block.id]: !prev[block.id],
-                        }))
-                      }
-                      className="inline-flex items-center gap-2 text-xs font-medium text-stone-700 hover:text-stone-950 transition-colors"
-                    >
-                      <SlidersHorizontal className="w-3.5 h-3.5 text-stone-500" />
-                      <span>
-                        Ajuste fino de cores (Texto, Subtítulo, Barra e Botão)
-                      </span>
-                      <span className="text-[11px] text-stone-500">
-                        · {hasCustomFineColors ? 'Personalizado' : 'Automático'}
-                      </span>
-                      <ChevronDown
-                        className={`w-3.5 h-3.5 text-stone-500 transition-transform ${
-                          isFineColorsOpen ? 'rotate-180' : ''
-                        }`}
-                      />
-                    </button>
-
-                    {isFineColorsOpen && (
-                      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 bg-white border border-stone-200 rounded-lg p-3">
-                        <div>
-                          <label className="block text-[11px] font-semibold text-stone-600 mb-1">
-                            Cor do Título e Texto
-                          </label>
-                          <div className="flex items-center gap-2">
-                            <span
-                              className="w-4 h-4 rounded-full border border-stone-300 shrink-0"
-                              style={{
-                                backgroundColor:
-                                  previewTextHex || (previewBgIsDark ? '#FFFFFF' : '#1C1917'),
-                              }}
-                              aria-hidden="true"
-                            />
-                            <select
-                              value={block.textColorKey || 'auto'}
-                              onChange={(e) =>
-                                updateBlock(idx, {
-                                  textColorKey: e.target.value as ColorOverrideKey,
-                                })
-                              }
-                              className="w-full px-2.5 py-1.5 text-xs border border-stone-300 rounded-md bg-white"
-                            >
-                              {colorOverrideOptions.map((opt) => (
-                                <option key={opt.key} value={opt.key}>
-                                  {opt.label}
-                                </option>
-                              ))}
-                            </select>
-                          </div>
-                        </div>
-
-                        <div>
-                          <label className="block text-[11px] font-semibold text-stone-600 mb-1">
-                            Cor da Barrinha
-                          </label>
-                          <div className="flex items-center gap-2">
-                            <span
-                              className="w-4 h-4 rounded-full border border-stone-300 shrink-0"
-                              style={{ backgroundColor: previewBarHex }}
-                              aria-hidden="true"
-                            />
-                            <select
-                              value={block.barColorKey || 'auto'}
-                              onChange={(e) =>
-                                updateBlock(idx, {
-                                  barColorKey: e.target.value as ColorOverrideKey,
-                                })
-                              }
-                              className="w-full px-2.5 py-1.5 text-xs border border-stone-300 rounded-md bg-white"
-                            >
-                              {colorOverrideOptions.map((opt) => (
-                                <option key={opt.key} value={opt.key}>
-                                  {opt.label}
-                                </option>
-                              ))}
-                            </select>
-                          </div>
-                        </div>
-
-                        <div>
-                          <label className="block text-[11px] font-semibold text-stone-600 mb-1">
-                            Cor do Subtítulo
-                          </label>
-                          <div className="flex items-center gap-2">
-                            <span
-                              className="w-4 h-4 rounded-full border border-stone-300 shrink-0"
-                              style={{ backgroundColor: previewKickerHex }}
-                              aria-hidden="true"
-                            />
-                            <select
-                              value={block.kickerColorKey || 'auto'}
-                              onChange={(e) =>
-                                updateBlock(idx, {
-                                  kickerColorKey: e.target.value as ColorOverrideKey,
-                                })
-                              }
-                              className="w-full px-2.5 py-1.5 text-xs border border-stone-300 rounded-md bg-white"
-                            >
-                              {colorOverrideOptions.map((opt) => (
-                                <option key={opt.key} value={opt.key}>
-                                  {opt.label}
-                                </option>
-                              ))}
-                            </select>
-                          </div>
-                        </div>
-
-                        <div>
-                          <label className="block text-[11px] font-semibold text-stone-600 mb-1">
-                            Cor do Botão
-                          </label>
-                          <div className="flex items-center gap-2">
-                            <span
-                              className="w-4 h-4 rounded-full border border-stone-300 shrink-0"
-                              style={{ backgroundColor: previewBtnHex }}
-                              aria-hidden="true"
-                            />
-                            <select
-                              value={block.buttonColorKey || 'auto'}
-                              onChange={(e) =>
-                                updateBlock(idx, {
-                                  buttonColorKey: e.target.value as ColorOverrideKey,
-                                })
-                              }
-                              className="w-full px-2.5 py-1.5 text-xs border border-stone-300 rounded-md bg-white"
-                            >
-                              {colorOverrideOptions.map((opt) => (
-                                <option key={opt.key} value={opt.key}>
-                                  {opt.label}
-                                </option>
-                              ))}
-                            </select>
-                          </div>
-                        </div>
-                      </div>
-                    )}
-                  </div>
+                  <ColorFineTuneField
+                    title="Ajuste fino de cores (Texto, Subtítulo, Barra e Botão)"
+                    isOpen={isFineColorsOpen}
+                    onToggle={() =>
+                      setExpandedFineColors((prev) => ({
+                        ...prev,
+                        [block.id]: !prev[block.id],
+                      }))
+                    }
+                    options={colorOverrideOptions}
+                    slots={[
+                      {
+                        id: 'text',
+                        label: 'Cor do Título e Texto',
+                        value: block.textColorKey,
+                        previewHex: previewTextHex || (previewBgIsDark ? '#FFFFFF' : '#1C1917'),
+                        onChange: (next) => updateBlock(idx, { textColorKey: next }),
+                      },
+                      {
+                        id: 'bar',
+                        label: 'Cor da Barrinha',
+                        value: block.barColorKey,
+                        previewHex: previewBarHex,
+                        onChange: (next) => updateBlock(idx, { barColorKey: next }),
+                      },
+                      {
+                        id: 'kicker',
+                        label: 'Cor do Subtítulo',
+                        value: block.kickerColorKey,
+                        previewHex: previewKickerHex,
+                        onChange: (next) => updateBlock(idx, { kickerColorKey: next }),
+                      },
+                      {
+                        id: 'button',
+                        label: 'Cor do Botão',
+                        value: block.buttonColorKey,
+                        previewHex: previewBtnHex,
+                        onChange: (next) => updateBlock(idx, { buttonColorKey: next }),
+                      },
+                    ]}
+                  />
 
                   {/* Mini Live Visual Preview of Background + Button/Details */}
                   <div
@@ -1556,15 +1573,26 @@ export const PageEditorPanel: React.FC<PageEditorPanelProps> = ({
                         </p>
                       </div>
                     </div>
-                    <span
-                      className="px-3 py-1 text-[11px] font-semibold rounded-md shrink-0 border border-black/15"
-                      style={{
-                        backgroundColor: previewBtnHex,
-                        color: previewBtnIsDark ? '#FFFFFF' : '#1C1917',
-                      }}
-                    >
-                      {block.ctaLabel || 'Botão / Destaque'}
-                    </span>
+                    {block.type === 'pillars' ||
+                    block.type === 'cards_grid' ||
+                    block.type === 'logo_strip' ? (
+                      <span
+                        className="text-xs font-semibold shrink-0 underline underline-offset-4"
+                        style={{ color: blockTheme.inlineButtonColor }}
+                      >
+                        {block.ctaLabel || 'Botão da seção →'}
+                      </span>
+                    ) : (
+                      <span
+                        className="px-3 py-1 text-[11px] font-semibold rounded-md shrink-0 border border-black/15"
+                        style={{
+                          backgroundColor: previewBtnHex,
+                          color: previewBtnText,
+                        }}
+                      >
+                        {block.ctaLabel || 'Botão / Destaque'}
+                      </span>
+                    )}
                   </div>
                 </div>
 
@@ -1604,22 +1632,15 @@ export const PageEditorPanel: React.FC<PageEditorPanelProps> = ({
                   block.type === 'video_embed') && (
                   <div className="border-t border-stone-100 pt-4 space-y-4">
                     {(supportsCardTheme || supportsColumns || supportsImageFit) && (() => {
-                      const cardBgKey = block.cardBackground || 'white';
-                      const cardSolidHex =
-                        cardBackgroundOptions.find((o) => o.key === cardBgKey)?.hex || '#FFFFFF';
-                      const cardTransp = Math.max(
-                        0,
-                        Math.min(100, Number(block.cardTransparency ?? 0))
+                      const cardTheme = getCardTheme(
+                        block,
+                        settings,
+                        blockTheme.effectiveIsDarkTextBase
                       );
-                      const cardAlpha = Number(((100 - cardTransp) / 100).toFixed(2));
-                      const cleanHex = cardSolidHex.replace('#', '');
-                      const cr = parseInt(cleanHex.slice(0, 2), 16);
-                      const cg = parseInt(cleanHex.slice(2, 4), 16);
-                      const cb = parseInt(cleanHex.slice(4, 6), 16);
-                      const cardPreviewBg =
-                        cardTransp > 0 ? `rgba(${cr}, ${cg}, ${cb}, ${cardAlpha})` : cardSolidHex;
-                      const cardPreviewIsDark =
-                        cardTransp >= 55 ? previewBgIsDark : isDarkHexSimple(cardSolidHex);
+                      const cardBgKey = cardTheme.cardBgKey;
+                      const cardTransp = cardTheme.cardTransparency;
+                      const cardPreviewBg = cardTheme.bgHex;
+                      const cardPreviewIsDark = cardTheme.isDark;
                       const effectiveColumns =
                         block.columns ||
                         (block.type === 'pillars'
@@ -1629,6 +1650,51 @@ export const PageEditorPanel: React.FC<PageEditorPanelProps> = ({
                           : block.type === 'logo_strip'
                             ? 4
                             : 3);
+
+                      const cardFineSlots: FineTuneColorSlot[] = [
+                        {
+                          id: 'card-text',
+                          label: 'Cor do Título e Texto',
+                          value: block.cardTextColorKey,
+                          previewHex:
+                            resolveOverrideHex(block.cardTextColorKey, settings) ||
+                            (cardPreviewIsDark ? '#FFFFFF' : '#1C1917'),
+                          onChange: (next) => updateBlock(idx, { cardTextColorKey: next }),
+                        },
+                        ...(block.type === 'pillars'
+                          ? [
+                              {
+                                id: 'card-bar',
+                                label: 'Cor da Barrinha',
+                                value: block.cardBarColorKey,
+                                previewHex: cardTheme.getBarColor(0),
+                                onChange: (next: ColorOverrideKey) =>
+                                  updateBlock(idx, { cardBarColorKey: next }),
+                              },
+                            ]
+                          : [
+                              {
+                                id: 'card-meta',
+                                label: 'Cor do Subtítulo',
+                                value: block.cardMetaColorKey,
+                                previewHex:
+                                  resolveOverrideHex(block.cardMetaColorKey, settings) ||
+                                  (cardPreviewIsDark ? '#E7E5E4' : '#78716C'),
+                                onChange: (next: ColorOverrideKey) =>
+                                  updateBlock(idx, { cardMetaColorKey: next }),
+                              },
+                            ]),
+                        {
+                          id: 'card-button',
+                          label: 'Cor do Botão / Ação',
+                          value: block.cardButtonColorKey,
+                          previewHex:
+                            block.cardActionStyle === 'button'
+                              ? cardTheme.buttonBg
+                              : cardTheme.actionColor,
+                          onChange: (next) => updateBlock(idx, { cardButtonColorKey: next }),
+                        },
+                      ];
 
                       return (
                         <div className="bg-stone-50 border border-stone-200 rounded-xl p-4 space-y-3">
@@ -1640,27 +1706,100 @@ export const PageEditorPanel: React.FC<PageEditorPanelProps> = ({
                             </span>
                             {supportsCardTheme && (
                               <span className="text-[11px] text-stone-500">
-                                Ajuste a cor e a transparência dos cartões aqui ao lado da lista
+                                Ajuste a cor, destaque e ajuste fino dos cartões abaixo
                               </span>
                             )}
                           </div>
 
                           {supportsCardTheme && (
-                            <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
-                              <div className="lg:col-span-8 space-y-1.5">
+                            <>
+                              <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
+                                <div className="lg:col-span-8 space-y-1.5">
+                                  <label className="block text-xs font-medium text-stone-700">
+                                    Cor dos Cartões (padrão: Branco)
+                                  </label>
+                                  <div className="flex flex-wrap items-center gap-1.5">
+                                    {cardBackgroundOptions.map((opt) => {
+                                      const selected = cardBgKey === opt.key;
+                                      return (
+                                        <button
+                                          key={opt.key}
+                                          type="button"
+                                          onClick={() => updateBlock(idx, { cardBackground: opt.key })}
+                                          className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium rounded-lg border transition-colors ${
+                                            selected
+                                              ? 'border-stone-900 bg-stone-900 text-white'
+                                              : 'border-stone-200 bg-white text-stone-700 hover:bg-stone-100'
+                                          }`}
+                                        >
+                                          <span
+                                            className="w-3.5 h-3.5 rounded-full border border-stone-300 shrink-0"
+                                            style={{ backgroundColor: opt.hex }}
+                                          />
+                                          <span>{opt.label}</span>
+                                        </button>
+                                      );
+                                    })}
+                                  </div>
+                                </div>
+
+                                <div className="lg:col-span-4 space-y-1.5">
+                                  <label className="block text-xs font-medium text-stone-700">
+                                    Transparência dos Cartões (%)
+                                  </label>
+                                  <div className="flex items-center gap-2">
+                                    <input
+                                      type="number"
+                                      inputMode="numeric"
+                                      min={0}
+                                      max={100}
+                                      step={1}
+                                      value={cardTransp}
+                                      onKeyDown={(e) => {
+                                        if (['e', 'E', '+', '-', '.', ','].includes(e.key)) {
+                                          e.preventDefault();
+                                        }
+                                      }}
+                                      onChange={(e) => {
+                                        const digits = e.target.value.replace(/\D/g, '');
+                                        const clamped =
+                                          digits === ''
+                                            ? 0
+                                            : Math.min(100, Math.max(0, parseInt(digits, 10)));
+                                        updateBlock(idx, { cardTransparency: clamped });
+                                      }}
+                                      className="w-24 px-3 py-1.5 text-sm font-mono-tabular text-center border border-stone-300 rounded-lg bg-white"
+                                    />
+                                    <span className="text-xs font-medium text-stone-600">
+                                      % (0 = sólido)
+                                    </span>
+                                  </div>
+                                </div>
+                              </div>
+
+                              <div className="space-y-1.5">
                                 <label className="block text-xs font-medium text-stone-700">
-                                  {block.type === 'logo_strip'
-                                    ? 'Fundo dos Espaços de Logo (padrão: Branco)'
-                                    : 'Cor dos Cartões (padrão: Branco)'}
+                                  Cor de Destaque dos Cartões
                                 </label>
                                 <div className="flex flex-wrap items-center gap-1.5">
-                                  {cardBackgroundOptions.map((opt) => {
-                                    const selected = cardBgKey === opt.key;
+                                  <button
+                                    type="button"
+                                    onClick={() => updateBlock(idx, { cardAccent: undefined })}
+                                    className={`px-2.5 py-1.5 text-xs font-medium rounded-lg border transition-colors ${
+                                      !block.cardAccent
+                                        ? 'border-stone-900 bg-stone-900 text-white'
+                                        : 'border-stone-200 bg-white text-stone-700 hover:bg-stone-100'
+                                    }`}
+                                  >
+                                    Seguir Bloco
+                                  </button>
+                                  {accentOptions.map((opt) => {
+                                    const selected = block.cardAccent === opt.key;
                                     return (
                                       <button
                                         key={opt.key}
                                         type="button"
-                                        onClick={() => updateBlock(idx, { cardBackground: opt.key })}
+                                        onClick={() => updateBlock(idx, { cardAccent: opt.key })}
                                         className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium rounded-lg border transition-colors ${
                                           selected
                                             ? 'border-stone-900 bg-stone-900 text-white'
@@ -1678,39 +1817,58 @@ export const PageEditorPanel: React.FC<PageEditorPanelProps> = ({
                                 </div>
                               </div>
 
-                              <div className="lg:col-span-4 space-y-1.5">
+                              <div className="space-y-1.5">
                                 <label className="block text-xs font-medium text-stone-700">
-                                  Transparência dos Cartões (%)
+                                  Estilo da Ação nos Cartões
                                 </label>
-                                <div className="flex items-center gap-2">
-                                  <input
-                                    type="number"
-                                    inputMode="numeric"
-                                    min={0}
-                                    max={100}
-                                    step={1}
-                                    value={cardTransp}
-                                    onKeyDown={(e) => {
-                                      if (['e', 'E', '+', '-', '.', ','].includes(e.key)) {
-                                        e.preventDefault();
-                                      }
-                                    }}
-                                    onChange={(e) => {
-                                      const digits = e.target.value.replace(/\D/g, '');
-                                      const clamped =
-                                        digits === ''
-                                          ? 0
-                                          : Math.min(100, Math.max(0, parseInt(digits, 10)));
-                                      updateBlock(idx, { cardTransparency: clamped });
-                                    }}
-                                    className="w-24 px-3 py-1.5 text-sm font-mono-tabular text-center border border-stone-300 rounded-lg bg-white"
-                                  />
-                                  <span className="text-xs font-medium text-stone-600">
-                                    % (0 = sólido)
-                                  </span>
+                                <div className="flex flex-wrap items-center gap-1.5">
+                                  {(
+                                    [
+                                      { key: 'link', label: 'Link discreto com seta' },
+                                      { key: 'button', label: 'Botão preenchido (estilo CTA)' },
+                                    ] as const
+                                  ).map((opt) => {
+                                    const currentStyle = block.cardActionStyle || 'link';
+                                    const selected = currentStyle === opt.key;
+                                    return (
+                                      <button
+                                        key={opt.key}
+                                        type="button"
+                                        onClick={() =>
+                                          updateBlock(idx, {
+                                            cardActionStyle: opt.key === 'link' ? undefined : opt.key,
+                                          })
+                                        }
+                                        className={`px-3 py-1.5 text-xs font-medium rounded-lg border transition-colors ${
+                                          selected
+                                            ? 'border-stone-900 bg-stone-900 text-white'
+                                            : 'border-stone-200 bg-white text-stone-700 hover:bg-stone-100'
+                                        }`}
+                                      >
+                                        {opt.label}
+                                      </button>
+                                    );
+                                  })}
                                 </div>
                               </div>
-                            </div>
+
+                              <ColorFineTuneField
+                                title={
+                                  block.type === 'pillars'
+                                    ? 'Ajuste fino de cores dos Cartões (Texto, Barra e Botão)'
+                                    : 'Ajuste fino de cores dos Cartões (Texto, Subtítulo e Botão)'
+                                }
+                                isOpen={isCardFineColorsOpen}
+                                onToggle={() =>
+                                  setExpandedCardFineColors((prev) => ({
+                                    ...prev,
+                                    [block.id]: !prev[block.id],
+                                  }))
+                                }
+                                options={colorOverrideOptions}
+                                slots={cardFineSlots}
+                              />
+                            </>
                           )}
 
                           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 items-end">
@@ -1796,28 +1954,70 @@ export const PageEditorPanel: React.FC<PageEditorPanelProps> = ({
                                   className="rounded-md px-3 py-2 border border-black/10 backdrop-blur-xs space-y-1"
                                   style={{ backgroundColor: cardPreviewBg }}
                                 >
-                                  <span
-                                    className="block w-7 h-1 rounded-full"
-                                    style={{
-                                      backgroundColor:
-                                        (cardBgKey as string) === (currentAccentKey as string)
-                                          ? cardPreviewIsDark
-                                            ? settings.creamColor
-                                            : settings.primaryColor
-                                          : currentAccentHex,
-                                    }}
-                                  />
+                                  {block.type === 'pillars' ? (
+                                    <span
+                                      className="block w-7 h-1 rounded-full"
+                                      style={{ backgroundColor: cardTheme.getBarColor(0) }}
+                                    />
+                                  ) : (
+                                    <p
+                                      className={`text-[10px] font-medium truncate ${cardTheme.metaClass}`}
+                                      style={cardTheme.metaStyle}
+                                    >
+                                      Subtítulo / Categoria
+                                    </p>
+                                  )}
                                   <p
-                                    className={`text-[11px] font-semibold truncate ${
-                                      cardPreviewIsDark ? 'text-white' : 'text-stone-900'
-                                    }`}
+                                    className={`text-[11px] font-semibold truncate ${cardTheme.titleClass}`}
+                                    style={cardTheme.titleStyle}
                                   >
                                     Prévia do cartão ({cardTransp}% transp.)
                                   </p>
+                                  {block.cardActionStyle === 'button' ? (
+                                    <span
+                                      className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-md text-[10px] font-semibold ${cardTheme.buttonBorderClass}`}
+                                      style={{
+                                        backgroundColor: cardTheme.buttonBg,
+                                        color: cardTheme.buttonText,
+                                      }}
+                                    >
+                                      Botão de ação →
+                                    </span>
+                                  ) : (
+                                    <p
+                                      className="text-[11px] font-semibold truncate"
+                                      style={{ color: cardTheme.actionColor }}
+                                    >
+                                      Botão de ação →
+                                    </p>
+                                  )}
                                 </div>
                               </div>
                             )}
                           </div>
+
+                          {block.type === 'cards_grid' && (
+                            <label className="flex items-start gap-2 pt-2 border-t border-stone-200/80 cursor-pointer select-none">
+                              <input
+                                type="checkbox"
+                                checked={Boolean(block.hideFilters)}
+                                onChange={(e) =>
+                                  updateBlock(idx, {
+                                    hideFilters: e.target.checked ? true : undefined,
+                                  })
+                                }
+                                className="mt-0.5 rounded border-stone-300 text-stone-900 focus:ring-stone-900"
+                              />
+                              <span className="text-xs text-stone-700 leading-snug">
+                                <strong className="font-semibold">
+                                  Ocultar abas de filtro acima da grade
+                                </strong>
+                                <span className="block text-[11px] text-stone-500">
+                                  Quando 2 ou mais cartões possuem o campo &ldquo;Categoria para filtro&rdquo; preenchido, abas aparecem acima da grade. Marque esta opção se preferir não exibir filtros.
+                                </span>
+                              </span>
+                            </label>
+                          )}
                         </div>
                       );
                     })()}
@@ -2070,13 +2270,28 @@ export const PageEditorPanel: React.FC<PageEditorPanelProps> = ({
                             </div>
 
                             {block.type === 'cards_grid' && (
-                              <input
-                                type="text"
-                                placeholder="Categoria / Data (ex.: Arte · Março 2026)"
-                                value={sub.meta}
-                                onChange={(e) => updateSubItem(idx, subIdx, { meta: e.target.value })}
-                                className="w-full px-2.5 py-1.5 text-xs border border-stone-300 rounded bg-white"
-                              />
+                              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                                <input
+                                  type="text"
+                                  maxLength={60}
+                                  placeholder="Categoria p/ filtro (opcional, ex.: Oficinas)"
+                                  value={sub.category || ''}
+                                  onChange={(e) =>
+                                    updateSubItem(idx, subIdx, { category: e.target.value })
+                                  }
+                                  className="w-full px-2.5 py-1.5 text-xs border border-stone-300 rounded bg-white"
+                                />
+                                <input
+                                  type="text"
+                                  maxLength={80}
+                                  placeholder="Subtítulo / Data / Horário (ex.: 09 Jan - 8h)"
+                                  value={sub.meta}
+                                  onChange={(e) =>
+                                    updateSubItem(idx, subIdx, { meta: e.target.value })
+                                  }
+                                  className="w-full px-2.5 py-1.5 text-xs border border-stone-300 rounded bg-white"
+                                />
+                              </div>
                             )}
 
                             <RichTextEditorField

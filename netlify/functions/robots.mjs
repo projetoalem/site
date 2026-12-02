@@ -8,18 +8,28 @@ const readEnv = (key) => {
 };
 
 const resolveOrigin = (request) => {
+  try {
+    const rawProto = (request.headers.get('x-forwarded-proto') || '').split(',')[0].trim().toLowerCase();
+    const proto = rawProto === 'http' || rawProto === 'https' ? rawProto : 'https';
+    const rawHost = (request.headers.get('x-forwarded-host') || request.headers.get('host') || '')
+      .split(',')[0]
+      .trim()
+      .replace(/\/+$/, '');
+    if (rawHost && !rawHost.includes('/') && !rawHost.includes('..')) {
+      return `${proto}://${rawHost}`;
+    }
+    const reqUrl = new URL(request.url);
+    if (reqUrl.protocol === 'http:' || reqUrl.protocol === 'https:') {
+      return reqUrl.origin.replace(/\/+$/, '');
+    }
+  } catch {
+    // fallback below
+  }
   const configuredSiteUrl = (readEnv('URL') || readEnv('DEPLOY_PRIME_URL')).trim().replace(/\/+$/, '');
   if (configuredSiteUrl && /^https?:\/\//i.test(configuredSiteUrl)) {
     return configuredSiteUrl;
   }
-  try {
-    const proto = request.headers.get('x-forwarded-proto') || 'https';
-    const host = request.headers.get('x-forwarded-host') || request.headers.get('host');
-    if (host) return `${proto}://${host}`;
-    return new URL(request.url).origin;
-  } catch {
-    return '';
-  }
+  return '';
 };
 
 export default async (request) => {

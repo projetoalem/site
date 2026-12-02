@@ -27,6 +27,42 @@ export default defineConfig(() => {
           }
         },
       },
+      {
+        name: 'dev-sitemap-and-robots',
+        apply: 'serve',
+        configureServer(server) {
+          server.middlewares.use(async (req, res, next) => {
+            const urlPath = (req.url || '').split('?')[0];
+            if (urlPath !== '/sitemap.xml' && urlPath !== '/robots.txt') {
+              return next();
+            }
+            try {
+              const protoHeader = String(req.headers['x-forwarded-proto'] || '').split(',')[0].trim();
+              const proto = protoHeader === 'https' || protoHeader === 'http' ? protoHeader : 'http';
+              const hostHeader = String(req.headers['x-forwarded-host'] || req.headers.host || 'localhost:3000')
+                .split(',')[0]
+                .trim();
+              const requestUrl = `${proto}://${hostHeader}${urlPath}`;
+              const headers = new Headers();
+              Object.entries(req.headers).forEach(([k, v]) => {
+                if (typeof v === 'string') headers.set(k, v);
+              });
+              const webReq = new Request(requestUrl, {method: req.method || 'GET', headers});
+              const modPath =
+                urlPath === '/sitemap.xml'
+                  ? './netlify/functions/sitemap.mjs'
+                  : './netlify/functions/robots.mjs';
+              const mod = await import(/* @vite-ignore */ modPath);
+              const webRes: Response = await mod.default(webReq);
+              res.statusCode = webRes.status;
+              webRes.headers.forEach((value, key) => res.setHeader(key, value));
+              res.end(await webRes.text());
+            } catch {
+              next();
+            }
+          });
+        },
+      },
     ],
     resolve: {
       alias: {

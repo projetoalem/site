@@ -8,6 +8,7 @@ import {
   AdminUser,
   BlockBackgroundKey,
   BLUEPRINT_LIMITS,
+  BrandAccentKey,
   CardBackgroundKey,
   CmsPage,
   ColorOverrideKey,
@@ -15,13 +16,23 @@ import {
   PageBlock,
   RichTextImagePosition,
   RichTextImageSize,
+  RichTextVideoSize,
   sanitizeId,
   sanitizeSlug,
   SiteSettings,
   TextAlignKey,
 } from '../types/cms';
+import { sanitizeSocialLinksForDb } from '../utils/socialLinks';
 
 type TableName = 'site_settings' | 'menus' | 'pages' | 'admins';
+
+const VALID_ACCENTS: ReadonlySet<BrandAccentKey> = new Set([
+  'purple',
+  'magenta',
+  'orange',
+  'teal',
+  'cream',
+]);
 
 const VALID_BACKGROUNDS: ReadonlySet<BlockBackgroundKey> = new Set([
   'site_bg',
@@ -63,7 +74,15 @@ const VALID_IMAGE_SIZES: ReadonlySet<RichTextImageSize> = new Set([
   'auto',
   'sm',
   'md',
+  'lg',
   'original',
+]);
+
+const VALID_VIDEO_SIZES: ReadonlySet<RichTextVideoSize> = new Set([
+  'auto',
+  'sm',
+  'md',
+  'lg',
 ]);
 
 const VALID_COLOR_OVERRIDES: ReadonlySet<ColorOverrideKey> = new Set([
@@ -87,49 +106,59 @@ function normalizeColor(val: string | undefined, fallback: string): string {
   return BLUEPRINT_LIMITS.hexColorPattern.test(s) ? s : fallback;
 }
 
+function sanitizeColorOverride(
+  val: ColorOverrideKey | undefined
+): ColorOverrideKey | undefined {
+  return val && val !== 'auto' && VALID_COLOR_OVERRIDES.has(val) ? val : undefined;
+}
+
 function sanitizeBlocks(blocks: PageBlock[]): PageBlock[] {
-  return (blocks || []).slice(0, BLUEPRINT_LIMITS.blocksMax).map((block, index) => ({
-    id: clampString(block.id || `block-${index + 1}`, 64, `block-${index + 1}`),
-    type: block.type,
-    ...(block.hidden ? { hidden: true } : {}),
-    heading: clampString(block.heading, 160),
-    subheading: clampString(block.subheading, 160),
-    body: clampString(block.body, 12000),
-    ...(block.bodyAlign && VALID_TEXT_ALIGNS.has(block.bodyAlign)
-      ? { bodyAlign: block.bodyAlign }
-      : {}),
-    ...(block.background && VALID_BACKGROUNDS.has(block.background)
-      ? { background: block.background }
-      : {}),
-    ...(block.cardBackground && VALID_CARD_BACKGROUNDS.has(block.cardBackground)
-      ? { cardBackground: block.cardBackground }
-      : {}),
-    ...(typeof block.cardTransparency === 'number' && !Number.isNaN(block.cardTransparency)
-      ? {
-          cardTransparency: Math.max(0, Math.min(100, Math.round(block.cardTransparency))),
-        }
-      : {}),
-    accent: block.accent || 'purple',
-    ...(block.textColorKey &&
-    block.textColorKey !== 'auto' &&
-    VALID_COLOR_OVERRIDES.has(block.textColorKey)
-      ? { textColorKey: block.textColorKey }
-      : {}),
-    ...(block.kickerColorKey &&
-    block.kickerColorKey !== 'auto' &&
-    VALID_COLOR_OVERRIDES.has(block.kickerColorKey)
-      ? { kickerColorKey: block.kickerColorKey }
-      : {}),
-    ...(block.barColorKey &&
-    block.barColorKey !== 'auto' &&
-    VALID_COLOR_OVERRIDES.has(block.barColorKey)
-      ? { barColorKey: block.barColorKey }
-      : {}),
-    ...(block.buttonColorKey &&
-    block.buttonColorKey !== 'auto' &&
-    VALID_COLOR_OVERRIDES.has(block.buttonColorKey)
-      ? { buttonColorKey: block.buttonColorKey }
-      : {}),
+  return (blocks || []).slice(0, BLUEPRINT_LIMITS.blocksMax).map((block, index) => {
+    const textColorKey = sanitizeColorOverride(block.textColorKey);
+    const kickerColorKey = sanitizeColorOverride(block.kickerColorKey);
+    const barColorKey = sanitizeColorOverride(block.barColorKey);
+    const buttonColorKey = sanitizeColorOverride(block.buttonColorKey);
+    const cardTextColorKey = sanitizeColorOverride(block.cardTextColorKey);
+    const cardMetaColorKey = sanitizeColorOverride(block.cardMetaColorKey);
+    const cardBarColorKey = sanitizeColorOverride(block.cardBarColorKey);
+    const cardButtonColorKey = sanitizeColorOverride(block.cardButtonColorKey);
+
+    return {
+      id: clampString(block.id || `block-${index + 1}`, 64, `block-${index + 1}`),
+      type: block.type,
+      ...(block.hidden ? { hidden: true } : {}),
+      heading: clampString(block.heading, 160),
+      subheading: clampString(block.subheading, 160),
+      body: clampString(block.body, 12000),
+      ...(block.bodyAlign && VALID_TEXT_ALIGNS.has(block.bodyAlign)
+        ? { bodyAlign: block.bodyAlign }
+        : {}),
+      ...(block.background && VALID_BACKGROUNDS.has(block.background)
+        ? { background: block.background }
+        : {}),
+      ...(block.cardBackground && VALID_CARD_BACKGROUNDS.has(block.cardBackground)
+        ? { cardBackground: block.cardBackground }
+        : {}),
+      ...(typeof block.cardTransparency === 'number' && !Number.isNaN(block.cardTransparency)
+        ? {
+            cardTransparency: Math.max(0, Math.min(100, Math.round(block.cardTransparency))),
+          }
+        : {}),
+      ...(block.cardAccent && VALID_ACCENTS.has(block.cardAccent)
+        ? { cardAccent: block.cardAccent }
+        : {}),
+      ...(block.cardActionStyle === 'button' || block.cardActionStyle === 'link'
+        ? { cardActionStyle: block.cardActionStyle }
+        : {}),
+      ...(cardTextColorKey ? { cardTextColorKey } : {}),
+      ...(cardMetaColorKey ? { cardMetaColorKey } : {}),
+      ...(cardBarColorKey ? { cardBarColorKey } : {}),
+      ...(cardButtonColorKey ? { cardButtonColorKey } : {}),
+      accent: block.accent && VALID_ACCENTS.has(block.accent) ? block.accent : 'purple',
+      ...(textColorKey ? { textColorKey } : {}),
+      ...(kickerColorKey ? { kickerColorKey } : {}),
+      ...(barColorKey ? { barColorKey } : {}),
+      ...(buttonColorKey ? { buttonColorKey } : {}),
     ctaLabel: clampString(block.ctaLabel, 60),
     ctaUrl: clampString(block.ctaUrl, 200),
     imageUrl: clampString(block.imageUrl, BLUEPRINT_LIMITS.urlMax),
@@ -141,6 +170,13 @@ function sanitizeBlocks(blocks: PageBlock[]): PageBlock[] {
       : {}),
     ...(block.imageCaption ? { imageCaption: clampString(block.imageCaption, 240) } : {}),
     videoUrl: clampString(block.videoUrl, 300),
+    ...(block.videoPosition && VALID_IMAGE_POSITIONS.has(block.videoPosition)
+      ? { videoPosition: block.videoPosition }
+      : {}),
+    ...(block.videoSize && VALID_VIDEO_SIZES.has(block.videoSize)
+      ? { videoSize: block.videoSize }
+      : {}),
+    ...(block.videoCaption ? { videoCaption: clampString(block.videoCaption, 240) } : {}),
     columns:
       block.columns === 2 ||
       block.columns === 3 ||
@@ -158,6 +194,7 @@ function sanitizeBlocks(blocks: PageBlock[]): PageBlock[] {
     block.logoSize === 'xl'
       ? { logoSize: block.logoSize }
       : {}),
+    ...(block.hideFilters ? { hideFilters: true } : {}),
     items: (block.items || [])
       .slice(0, block.type === 'logo_strip' ? 24 : 18)
       .map((item) => ({
@@ -166,6 +203,7 @@ function sanitizeBlocks(blocks: PageBlock[]): PageBlock[] {
         ...(item.descriptionAlign && VALID_TEXT_ALIGNS.has(item.descriptionAlign)
           ? { descriptionAlign: item.descriptionAlign }
           : {}),
+        ...(item.category ? { category: clampString(item.category, 60) } : {}),
         meta: clampString(item.meta, 80),
         imageUrl: clampString(item.imageUrl, 500),
         fullText: clampString(item.fullText, 4000),
@@ -175,7 +213,8 @@ function sanitizeBlocks(blocks: PageBlock[]): PageBlock[] {
         linkUrl: clampString(item.linkUrl, 300),
         linkLabel: clampString(item.linkLabel, 60),
       })),
-  }));
+    };
+  });
 }
 
 function notifyTableChanged(table: TableName) {
@@ -250,6 +289,7 @@ interface SiteSettingsRow {
   contact_email: string;
   contact_phone: string;
   location_text: string;
+  social_links?: unknown;
   footer_text: string;
   cta_label: string;
   cta_target: string;
@@ -284,6 +324,7 @@ function mapSettingsRow(row: SiteSettingsRow): SiteSettings {
     contactEmail: row.contact_email ?? '',
     contactPhone: row.contact_phone ?? '',
     locationText: row.location_text ?? '',
+    socialLinks: sanitizeSocialLinksForDb(row.social_links),
     footerText: row.footer_text ?? '',
     ctaLabel: row.cta_label || DEFAULT_SITE_SETTINGS.ctaLabel,
     ctaTarget: row.cta_target || DEFAULT_SITE_SETTINGS.ctaTarget,
@@ -555,6 +596,7 @@ export async function saveSiteSettingsSupabase(
     contact_email: clampString(settings.contactEmail, BLUEPRINT_LIMITS.contactEmailMax),
     contact_phone: clampString(settings.contactPhone, 40),
     location_text: clampString(settings.locationText, 160),
+    social_links: sanitizeSocialLinksForDb(settings.socialLinks),
     footer_text: clampString(settings.footerText, 240),
     cta_label: clampString(settings.ctaLabel, 40, 'Participar'),
     cta_target: clampString(settings.ctaTarget, 120, 'contato'),

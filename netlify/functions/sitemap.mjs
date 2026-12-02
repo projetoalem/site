@@ -16,18 +16,28 @@ const escapeXml = (str) =>
     .replace(/'/g, '&apos;');
 
 const resolveOrigin = (request) => {
+  try {
+    const rawProto = (request.headers.get('x-forwarded-proto') || '').split(',')[0].trim().toLowerCase();
+    const proto = rawProto === 'http' || rawProto === 'https' ? rawProto : 'https';
+    const rawHost = (request.headers.get('x-forwarded-host') || request.headers.get('host') || '')
+      .split(',')[0]
+      .trim()
+      .replace(/\/+$/, '');
+    if (rawHost && !rawHost.includes('/') && !rawHost.includes('..')) {
+      return `${proto}://${rawHost}`;
+    }
+    const reqUrl = new URL(request.url);
+    if (reqUrl.protocol === 'http:' || reqUrl.protocol === 'https:') {
+      return reqUrl.origin.replace(/\/+$/, '');
+    }
+  } catch {
+    // fallback below
+  }
   const configuredSiteUrl = (readEnv('URL') || readEnv('DEPLOY_PRIME_URL')).trim().replace(/\/+$/, '');
   if (configuredSiteUrl && /^https?:\/\//i.test(configuredSiteUrl)) {
     return configuredSiteUrl;
   }
-  try {
-    const proto = request.headers.get('x-forwarded-proto') || 'https';
-    const host = request.headers.get('x-forwarded-host') || request.headers.get('host');
-    if (host) return `${proto}://${host}`;
-    return new URL(request.url).origin;
-  } catch {
-    return 'https://example.org';
-  }
+  return 'https://example.org';
 };
 
 const formatLastMod = (rawDate) => {
@@ -91,21 +101,33 @@ export default async (request) => {
   for (const page of sortedPages) {
     const cleanSlug = String(page.slug || '').replace(/^\/+|\/+$/g, '');
     if (!cleanSlug || cleanSlug === 'admin') continue;
-    const path = cleanSlug === 'home' ? '/' : `/${cleanSlug}`;
-    if (seenPaths.has(path)) continue;
-    seenPaths.add(path);
+    const encodedPath =
+      cleanSlug === 'home'
+        ? '/'
+        : `/${cleanSlug
+            .split('/')
+            .filter(Boolean)
+            .map((segment) => encodeURIComponent(segment))
+            .join('/')}`;
+    if (seenPaths.has(encodedPath)) continue;
+    seenPaths.add(encodedPath);
 
-    entries.push({
-      loc: `${origin}${path}`,
-      lastmod: formatLastMod(page.updated_at),
-      changefreq: cleanSlug === 'home' ? 'weekly' : 'monthly',
-      priority: cleanSlug === 'home' ? '1.0' : '0.8',
-    });
+    try {
+      const fullLoc = new URL(encodedPath, `${origin}/`).toString();
+      entries.push({
+        loc: fullLoc,
+        lastmod: formatLastMod(page.updated_at),
+        changefreq: cleanSlug === 'home' ? 'weekly' : 'monthly',
+        priority: cleanSlug === 'home' ? '1.0' : '0.8',
+      });
+    } catch {
+      // skip invalid path
+    }
   }
 
   if (!seenPaths.has('/mapa-do-site')) {
     entries.push({
-      loc: `${origin}/mapa-do-site`,
+      loc: new URL('/mapa-do-site', `${origin}/`).toString(),
       lastmod: '',
       changefreq: 'monthly',
       priority: '0.4',
